@@ -3,13 +3,40 @@
 import { useState } from "react";
 import InkField from "./InkField";
 import { useSite } from "./SiteProvider";
-
-const MOTIVES = ["Pedido grande", "Catering o evento", "Trabajar con ustedes", "Otra cosa"];
+import { sendContactMessage } from "@/actions/contact";
+import { CONTACT_LIMITS, MOTIVES, type Motive } from "@/lib/contact";
 
 export default function Contact() {
   const { brand, faqs } = useSite();
-  const [motive, setMotive] = useState(MOTIVES[0]);
+  const [motive, setMotive] = useState<Motive>(MOTIVES[0]);
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Sólo dice «recibido» cuando el servidor lo guardó. Si falla, el formulario
+  // se queda como estaba: nadie tiene que volver a escribir su mensaje.
+  const submit = async (form: HTMLFormElement) => {
+    if (sending) return;
+    const data = new FormData(form);
+    const field = (k: string) => String(data.get(k) ?? "");
+    setSending(true);
+    setError(null);
+    try {
+      const res = await sendContactMessage({
+        motive,
+        name: field("nombre"),
+        email: field("correo"),
+        phone: field("telefono"),
+        body: field("mensaje"),
+      });
+      if ("error" in res) setError(res.error);
+      else setSent(true);
+    } catch {
+      setError("No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.");
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <section id="contacto" className="relative overflow-hidden bg-ink py-10 text-paper lg:py-16">
@@ -27,12 +54,15 @@ export default function Contact() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              setSent(true);
+              void submit(e.currentTarget);
             }}
             className="rounded-[30px] border-[1.5px] border-paper/20 bg-paper/[0.04] p-6 backdrop-blur-sm sm:p-8"
           >
             {sent ? (
-              <div className="flex min-h-[380px] flex-col items-center justify-center gap-4 text-center">
+              <div
+                role="status"
+                className="flex min-h-[380px] flex-col items-center justify-center gap-4 text-center"
+              >
                 <div className="flex" aria-hidden="true">
                   <span
                     className="h-14 w-14 rounded-full bg-mango"
@@ -77,8 +107,8 @@ export default function Contact() {
                 </div>
 
                 <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                  <Input label="Nombre" name="nombre" placeholder="Camila Ruiz" required />
-                  <Input label="Teléfono" name="telefono" type="tel" placeholder="310 123 4567" />
+                  <Input label="Nombre" name="nombre" placeholder="Camila Ruiz" autoComplete="name" maxLength={CONTACT_LIMITS.name} required />
+                  <Input label="Teléfono" name="telefono" type="tel" placeholder="310 123 4567" autoComplete="tel" maxLength={CONTACT_LIMITS.phone} />
                 </div>
                 <div className="mt-4">
                   <Input
@@ -86,6 +116,8 @@ export default function Contact() {
                     name="correo"
                     type="email"
                     placeholder="camila@correo.com"
+                    autoComplete="email"
+                    maxLength={CONTACT_LIMITS.email}
                     required
                   />
                 </div>
@@ -98,13 +130,23 @@ export default function Contact() {
                     name="mensaje"
                     rows={4}
                     required
+                    maxLength={CONTACT_LIMITS.body}
                     placeholder="Cuéntanos qué necesitas y para cuándo."
                     className="w-full resize-none rounded-2xl border-[1.5px] border-paper/30 bg-transparent px-4 py-3 text-paper outline-none placeholder:text-paper/45 focus:border-paper"
                   />
                 </div>
 
-                <button type="submit" className="btn btn-mango mt-6 w-full sm:w-auto">
-                  Enviar mensaje
+                {error ? (
+                  <p className="mt-5 rounded-2xl bg-paper px-4 py-3 text-ink" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+                <button
+                  type="submit"
+                  disabled={sending}
+                  className="btn btn-mango mt-6 w-full disabled:opacity-60 sm:w-auto"
+                >
+                  {sending ? "Enviando…" : "Enviar mensaje"}
                 </button>
               </>
             )}
@@ -153,12 +195,16 @@ function Input({
   type = "text",
   placeholder,
   required,
+  autoComplete,
+  maxLength,
 }: {
   label: string;
   name: string;
   type?: string;
   placeholder?: string;
   required?: boolean;
+  autoComplete?: string;
+  maxLength?: number;
 }) {
   return (
     <div>
@@ -171,6 +217,8 @@ function Input({
         type={type}
         required={required}
         placeholder={placeholder}
+        autoComplete={autoComplete}
+        maxLength={maxLength}
         className="w-full rounded-full border-[1.5px] border-paper/30 bg-transparent px-4 py-3 text-paper outline-none placeholder:text-paper/45 focus:border-paper"
       />
     </div>

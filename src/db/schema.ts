@@ -299,6 +299,29 @@ export const messages = pgTable(
 );
 
 /**
+ * Lo que llega por el formulario de /contacto.
+ *
+ * Aparte de `messages` porque quien escribe aquí no necesita cuenta: no hay
+ * hilo, se le contesta a su correo o a su teléfono. `handledBy` es el nombre
+ * tal como era, para que siga leyéndose si esa cuenta se borra.
+ */
+export const contactMessages = pgTable(
+  "contact_messages",
+  {
+    id: text("id").primaryKey(),
+    motive: text("motive").notNull(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    handledBy: text("handled_by"),
+  },
+  (t) => [index("contact_messages_created_idx").on(t.createdAt)],
+);
+
+/**
  * Suscripciones a notificaciones push (Web Push).
  *
  * Cada fila es un navegador (un teléfono, un computador) que aceptó recibir

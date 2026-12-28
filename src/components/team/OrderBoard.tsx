@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Logo from "../Logo";
 import OrderCard from "./OrderCard";
@@ -9,8 +9,10 @@ import StatsPanel from "./stats/StatsPanel";
 import TeamPanel from "./TeamPanel";
 import HelpPanel from "./HelpPanel";
 import ChatPanel from "./ChatPanel";
+import MessagesPanel from "./MessagesPanel";
 import PushToggle from "../PushToggle";
 import { chatUnreadTotal } from "@/actions/chat";
+import { contactPending } from "@/actions/contact";
 import {
   askForNotifications,
   chime,
@@ -50,13 +52,13 @@ export default function OrderBoard({
   const [sound, setSound] = useState(false);
   const [tab, setTab] = useState<BoardStatus>("nuevo");
   const [view, setView] = useState<
-    "pedidos" | "chat" | "metricas" | "contenido" | "cuentas" | "ayuda"
+    "pedidos" | "chat" | "mensajes" | "metricas" | "contenido" | "cuentas" | "ayuda"
   >("pedidos");
 
   // Desde un aviso push (`/equipo?ver=chat`): abrir esa pestaña directamente.
   useEffect(() => {
     const ver = new URLSearchParams(window.location.search).get("ver");
-    if (ver === "chat") setView("chat");
+    if (ver === "chat" || ver === "mensajes") setView(ver);
     if (ver) window.history.replaceState(null, "", "/equipo");
   }, []);
 
@@ -77,6 +79,27 @@ export default function OrderBoard({
     const t = setInterval(tick, 8000);
     return () => clearInterval(t);
   }, [sound]);
+
+  // Lo que llega por el formulario de contacto: igual, número y campana. Más
+  // despacio que el chat, que es una conversación en vivo.
+  const [mailPending, setMailPending] = useState(0);
+  const mailSeen = useRef(0);
+  const onMail = useCallback((n: number) => {
+    mailSeen.current = n;
+    setMailPending(n);
+  }, []);
+  useEffect(() => {
+    const tick = () =>
+      contactPending()
+        .then((n) => {
+          if (n > mailSeen.current && sound) chime();
+          onMail(n);
+        })
+        .catch(reloadIfStale);
+    tick();
+    const t = setInterval(tick, 20000);
+    return () => clearInterval(t);
+  }, [sound, onMail]);
   const arrived = useNewOrderAlert(orders, sound);
   const wide = useMediaQuery("(min-width: 1024px)");
 
@@ -178,6 +201,7 @@ export default function OrderBoard({
               [
                 { id: "pedidos", label: "Pedidos" },
                 { id: "chat", label: "Chat" },
+                { id: "mensajes", label: "Mensajes" },
                 { id: "metricas", label: "Métricas" },
                 { id: "contenido", label: "Contenido" },
                 // Las cuentas sólo las gestiona un administrador; a la barra ni
@@ -204,6 +228,11 @@ export default function OrderBoard({
                 {v.id === "chat" && chatUnread > 0 ? (
                   <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-mango px-1 text-[0.6rem] text-white">
                     {chatUnread}
+                  </span>
+                ) : null}
+                {v.id === "mensajes" && mailPending > 0 ? (
+                  <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-mango px-1 text-[0.6rem] text-white">
+                    {mailPending}
                   </span>
                 ) : null}
               </button>
@@ -263,6 +292,10 @@ export default function OrderBoard({
       {view === "chat" ? (
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
           <ChatPanel />
+        </div>
+      ) : view === "mensajes" ? (
+        <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6">
+          <MessagesPanel onChange={onMail} />
         </div>
       ) : view === "metricas" ? (
         <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6">

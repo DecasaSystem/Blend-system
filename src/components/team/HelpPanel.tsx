@@ -151,6 +151,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   <Dd>El tablero de la barra. Lo que hay que preparar ahora.</Dd>
                   <Dt>Chat</Dt>
                   <Dd>Los mensajes que escriben los clientes desde la tienda, para contestarles.</Dd>
+                  <Dt>Mensajes</Dt>
+                  <Dd>Lo que mandan desde la página de contacto: eventos, pedidos grandes, trabajo.</Dd>
                   <Dt>Métricas</Dt>
                   <Dd>Cuánto se vendió, qué y a qué hora.</Dd>
                   <Dt>Contenido</Dt>
@@ -205,7 +207,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               <P small>
                 Además de la campana del tablero, cada persona puede activar <b>avisos push</b> en
                 su propio celular o computador: le llegan aunque tenga la página cerrada. La barra
-                recibe «pedido nuevo» y «un cliente escribió»; el repartidor, «te asignaron un
+                recibe «pedido nuevo», «un cliente escribió» y los mensajes de contacto; el repartidor, «te asignaron un
                 domicilio» y los mensajes de sus clientes; el cliente, «tu pedido está listo», «va
                 en camino», «entregado» y las respuestas del chat.
               </P>
@@ -381,6 +383,14 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 pestaña <b>🛵 B-1043</b>: es un chat directo con quien le lleva el pedido, aparte
                 del de la barra. Los dos pueden mandar su ubicación con 📍. Ese hilo vive con el
                 pedido y se cierra una hora después de entregarlo. La barra no interviene ahí.
+              </P>
+            </Card>
+            <Card title="La pestaña Mensajes">
+              <P small>
+                Ahí llega lo que escriben en la página de <b>Contacto</b>, con o sin cuenta. No es un
+                chat: se contesta al correo o al teléfono que dejó la persona, con los botones{" "}
+                <b>Responder por correo</b> y <b>Llamar</b>. Después pulsa <b>Marcar atendido</b>, que
+                deja tu nombre, para que nadie le conteste dos veces.
               </P>
             </Card>
             <Warn title="Lo que no es el chat">
