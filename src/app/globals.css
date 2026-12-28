@@ -591,6 +591,23 @@
     animation: blend-sheet 0.24s var(--ease-blend) backwards;
   }
 
+  /* Volver arriba: del lado contrario al botón del asistente. */
+  .to-top {
+    left: 1rem;
+  }
+  html[data-chat-side="left"] .to-top {
+    left: auto;
+    right: 1rem;
+  }
+  @media (min-width: 1024px) {
+    .to-top {
+      left: 1.5rem;
+    }
+    html[data-chat-side="left"] .to-top {
+      right: 1.5rem;
+    }
+  }
+
   .pop-in {
     animation: blend-pop 0.18s var(--ease-blend) backwards;
     transform-origin: 100% 100%;

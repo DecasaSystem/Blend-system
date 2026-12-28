@@ -330,7 +330,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
           {/* ------------------------------------------------ 3. Chat */}
           <Section n={3} id="chat" tone="ube" title="Chat" kicker="Hablar con los clientes">
             <P>
-              En la tienda hay una burbuja abajo a la derecha. Un cliente <b>con cuenta</b> puede
+              En la tienda hay una burbuja abajo a la derecha (cada quien puede arrastrarla a otro sitio
+              si le tapa algo). Un cliente <b>con cuenta</b> puede
               escribir desde ahí —una duda del menú, algo de su pedido, una alergia— y alguien de
               la barra le contesta desde esta pestaña. Es una sola conversación por cliente, como un
               hilo de WhatsApp: no se abre una nueva por cada pregunta.

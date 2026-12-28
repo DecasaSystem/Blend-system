@@ -8,6 +8,7 @@ import ChatThread from "./ChatThread";
 import AssistantThread from "./AssistantThread";
 import AssistantFace from "./AssistantFace";
 import PushToggle from "./PushToggle";
+import { useDragSpot } from "./useDragSpot";
 import { REOPEN_KEY, usePendingAssistantAction } from "./useAssistantActions";
 import {
   deliveryChat,
@@ -23,7 +24,8 @@ import {
 /**
  * La burbuja de chat de la tienda.
  *
- * Abajo a la derecha, siempre a mano. Abierta tiene una pestaña por hilo:
+ * Abajo a la derecha, siempre a mano, y si tapa algo se arrastra a otro sitio
+ * (ahí se queda, también en la próxima visita). Abierta tiene una pestaña por hilo:
  * «Asistente» (responde al instante, con IA, y puede mover la página),
  * «La barra» (una persona), y una por cada domicilio en marcha con su
  * repartidor. Los hilos humanos se actualizan solos cada pocos segundos;
@@ -42,6 +44,9 @@ const CLOSED_MS = 30000;
 /** El «¿te ayudo?» junto a la burbuja: una vez por sesión, y sólo si no la abren. */
 const TEASE_KEY = "blend.chat.tease";
 const TEASE_AFTER_MS = 2500;
+const SPOT_KEY = "blend.chat.spot";
+/** Lo que mide el botón, en píxeles (h-14 w-14). */
+const BUTTON = 56;
 
 type ThreadId = "asistente" | "store" | string;
 
@@ -82,6 +87,20 @@ export default function ChatWidget({ signedIn }: { signedIn: boolean }) {
       // Sin sessionStorage volverá a salir en la próxima página; no pasa nada.
     }
   };
+
+  // Abierto vuelve a su esquina, para que quepa la conversación; al cerrarlo,
+  // regresa a donde lo dejaron.
+  const bubble = useDragSpot(SPOT_KEY, BUTTON, !open);
+  const leftSide = !open && bubble.spot.x < 0.5;
+  // Con el botón hacia el centro, en un teléfono la invitación no cabe al lado.
+  const roomForTease = Math.abs(bubble.spot.x - 0.5) >= 0.25;
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.chatSide = leftSide ? "left" : "right";
+    return () => {
+      delete root.dataset.chatSide;
+    };
+  }, [leftSide]);
 
   const totalUnread = storeUnread + deliveries.reduce((n, d) => n + d.unread, 0);
 
@@ -176,14 +195,20 @@ export default function ChatWidget({ signedIn }: { signedIn: boolean }) {
 
   return (
     <div
-      className={`fixed right-4 z-[70] transition-all duration-200 lg:right-6 ${lift} ${
-        hidden ? "pointer-events-none translate-y-4 opacity-0" : ""
+      ref={bubble.area}
+      // La zona por la que se mueve el botón: toda la pantalla menos la barra de
+      // arriba (taparía el menú) y la del pedido. Deja pasar los toques.
+      className={`pointer-events-none fixed inset-x-4 top-[4.75rem] z-[70] transition-[transform,opacity,bottom] duration-200 lg:inset-x-6 ${lift} ${
+        hidden ? "translate-y-4 opacity-0" : ""
       }`}
+      inert={hidden}
     >
       {open ? (
         <section
-          className="pop-in mb-3 flex w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-[26px] border-[1.5px] border-ink bg-paper shadow-[6px_8px_0_0_var(--color-ink)]"
-          style={{ height: "min(34rem, calc(100dvh - 8rem))" }}
+          className="pop-in pointer-events-auto absolute bottom-[4.25rem] right-0 flex w-full max-w-sm flex-col overflow-hidden rounded-[26px] border-[1.5px] border-ink bg-paper shadow-[6px_8px_0_0_var(--color-ink)]"
+          // Nunca más alta que el sitio que queda: con la barra del pedido puesta, en
+          // teléfonos bajos la cabecera se salía por arriba.
+          style={{ height: "min(34rem, calc(100% - 0.75rem))" }}
           aria-label={asistente ? "Asistente de la tienda" : "Chat con la barra"}
         >
           <header className="border-b-[1.5px] border-ink bg-ink px-4 py-3 text-paper">
@@ -307,11 +332,19 @@ export default function ChatWidget({ signedIn }: { signedIn: boolean }) {
         </section>
       ) : null}
 
-      <div className="flex items-center justify-end gap-2.5">
-        {tease && !open ? (
+      <div
+        ref={bubble.handle}
+        style={bubble.style(open ? null : bubble.spot)}
+        className={`absolute ${
+          bubble.dragging ? "" : "transition-[left,top] duration-200 ease-[var(--ease-blend)]"
+        } ${hidden ? "" : "pointer-events-auto"}`}
+      >
+        {tease && !open && roomForTease && !bubble.dragging ? (
           <div
             role="status"
-            className="flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper py-1.5 pl-3.5 pr-1.5 shadow-[3px_4px_0_0_var(--color-ink)]"
+            className={`absolute top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] border-ink bg-paper py-1.5 pl-3.5 pr-1.5 shadow-[3px_4px_0_0_var(--color-ink)] ${
+              leftSide ? "left-full ml-2.5" : "right-full mr-2.5"
+            }`}
           >
             <button
               type="button"
@@ -337,14 +370,19 @@ export default function ChatWidget({ signedIn }: { signedIn: boolean }) {
 
         <button
           type="button"
+          {...bubble.handlers}
           onClick={() => {
+            if (bubble.wasDragged()) return;
             if (!open) dismissTease();
             setOpen((v) => !v);
           }}
           aria-expanded={open}
           aria-label={open ? "Cerrar el chat" : "Abrir el chat"}
-          className={`relative flex h-14 w-14 items-center justify-center rounded-full border-[1.5px] border-ink shadow-[4px_5px_0_0_var(--color-ink)] transition-transform duration-100 active:scale-90 ${
-            open ? "bg-paper text-ink" : "bg-mango text-white"
+          title={open ? undefined : "Arrástralo si tapa algo"}
+          // `touch-none`: el dedo sobre el botón lo mueve a él, no a la página.
+          className={`relative touch-none select-none [-webkit-touch-callout:none] flex h-14 w-14 items-center justify-center rounded-full border-[1.5px] border-ink shadow-[4px_5px_0_0_var(--color-ink)] transition-transform duration-100 ${
+            bubble.dragging ? "scale-110 cursor-grabbing" : "active:scale-90"
+          } ${open ? "bg-paper text-ink" : "bg-mango text-white"
           }`}
         >
           {open ? <span className="text-xl">✕</span> : <AssistantFace size={54} />}

@@ -5,6 +5,7 @@ import ChatWidget from "@/components/ChatWidget";
 import CartDrawer from "@/components/CartDrawer";
 import CartToast from "@/components/CartToast";
 import ProductSheet from "@/components/ProductSheet";
+import ToTop from "@/components/ToTop";
 import MobileBar from "@/components/MobileBar";
 import { getCustomer } from "@/lib/customer-session";
 
@@ -28,6 +29,7 @@ export default async function TiendaLayout({ children }: { children: React.React
       <ProductSheet />
       <CartDrawer />
       <CartToast />
+      <ToTop />
       <ChatWidget signedIn={signedIn} />
       <MobileBar />
     </>
