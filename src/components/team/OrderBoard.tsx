@@ -22,7 +22,7 @@ import {
   useNow,
   useOrders,
 } from "./useOrders";
-import { money } from "@/lib/cart";
+import { badOffers, money } from "@/lib/cart";
 import {
   demoOrder,
   STATUSES,
@@ -47,6 +47,8 @@ export default function OrderBoard({
   initialOrders: Order[];
 }) {
   const site = useSite();
+  // Ofertas publicadas que no bajan el precio: se avisa en «Contenido».
+  const offersToFix = useMemo(() => badOffers(site).length, [site]);
   const { orders, offline, refresh } = useOrders(initialOrders);
   const now = useNow();
   const [sound, setSound] = useState(false);
@@ -228,6 +230,14 @@ export default function OrderBoard({
                 {v.id === "chat" && chatUnread > 0 ? (
                   <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-mango px-1 text-[0.6rem] text-white">
                     {chatUnread}
+                  </span>
+                ) : null}
+                {v.id === "contenido" && offersToFix > 0 ? (
+                  <span
+                    title="Hay ofertas del día que no bajan el precio"
+                    className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-mango px-1 text-[0.6rem] text-white"
+                  >
+                    {offersToFix}
                   </span>
                 ) : null}
                 {v.id === "mensajes" && mailPending > 0 ? (

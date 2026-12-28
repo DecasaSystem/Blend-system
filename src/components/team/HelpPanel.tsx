@@ -544,7 +544,9 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 <P small>
                   Las tres bebidas en oferta, con su precio rebajado, cuántas quedan y por qué
                   están de oferta. Al llegar a cero unidades la tienda las muestra agotadas.
-                  Cámbialas cada mañana.
+                  Cámbialas cada mañana. Si una oferta cuesta igual o más que su precio normal, sale un
+                  número naranja en <b>Contenido</b> y en <b>Del día</b>, y la bebida te dice cuánto
+                  se pasa.
                 </P>
               </Card>
               <Card title="Menú">

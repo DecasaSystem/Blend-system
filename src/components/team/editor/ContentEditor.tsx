@@ -19,11 +19,13 @@ import {
   Toggle,
 } from "./fields";
 import {
+  badOffers,
   builderPrice,
   builderSizePrice,
   builderSizes,
   fromPrice,
   money,
+  offerListPrice,
   sizePrice,
   type PriceCtx,
 } from "@/lib/cart";
@@ -101,6 +103,9 @@ export default function ContentEditor() {
     () => JSON.stringify(saved) !== JSON.stringify(defaultSite()),
     [saved],
   );
+
+  // Ofertas del día que no bajan el precio, con lo que hay escrito ahora.
+  const bad = useMemo(() => badOffers(draft), [draft]);
 
   // Aviso del navegador si se cierra la pestaña con cambios sin guardar.
   useEffect(() => {
@@ -210,7 +215,7 @@ export default function ContentEditor() {
   };
 
   return (
-    <div className="pb-28">
+    <div className="pb-40 sm:pb-28">
       {/* Pestañas del editor.
           En móvil van en riel horizontal; a partir de sm envuelven en varias
           líneas. Con siete pestañas —una de ellas larga— el riel dejaba las
@@ -227,6 +232,12 @@ export default function ContentEditor() {
             }`}
           >
             {t.label}
+            {t.id === "dia" && bad.length > 0 ? (
+              <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-mango px-1 text-[0.6rem] text-white">
+                {bad.length}
+                <span className="sr-only"> por revisar</span>
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -394,6 +405,7 @@ export default function ContentEditor() {
               const setOffer = (patch: Partial<typeof offer>) =>
                 set("dailyOffer", { ...draft.dailyOffer, [id]: { ...offer, ...patch } });
               const product = draft.products.find((p) => p.id === id);
+              const wrong = bad.find((b) => b.id === id);
               return (
                 <Panel
                   key={slot}
@@ -413,7 +425,9 @@ export default function ContentEditor() {
                         set("dailyOffer", {
                           ...draft.dailyOffer,
                           [v]: {
-                            price: Math.round(((p?.price ?? 15000) * 0.85) / 100) * 100,
+                            // 15 % menos de lo que cuesta hoy. `p.price` es de antes de los
+                            // precios por tamaño: con él salían ofertas más caras.
+                            price: p ? Math.round((offerListPrice(p, draft) * 0.85) / 100) * 100 : 0,
                             left: 20,
                             why: "",
                           },
@@ -432,7 +446,7 @@ export default function ContentEditor() {
                           label="Precio del día"
                           value={offer.price}
                           onChange={(v) => setOffer({ price: v })}
-                          suffix={`normal ${money(fromPrice(product, draft))}`}
+                          suffix={`normal ${money(offerListPrice(product, draft))}`}
                         />
                         <Num
                           label="Unidades que quedan"
@@ -440,6 +454,14 @@ export default function ContentEditor() {
                           onChange={(v) => setOffer({ left: v })}
                         />
                       </Row>
+                      {wrong ? (
+                        <p role="status" className="rounded-2xl border-[1.5px] border-mango-deep bg-mango/10 px-4 py-3 text-mango-deep">
+                          {wrong.over > 0
+                            ? `Esta oferta cuesta ${money(wrong.over)} más que el precio normal. `
+                            : "Esta oferta cuesta lo mismo que el precio normal. "}
+                          Ponle menos de {money(wrong.normal)}.
+                        </p>
+                      ) : null}
                       <Text
                         label="Por qué está de oferta"
                         value={offer.why}
@@ -1408,7 +1430,7 @@ export default function ContentEditor() {
       {/* Barra de guardado, siempre a la vista */}
       <div className="fixed inset-x-0 bottom-0 z-50 border-t-[1.5px] border-ink bg-paper/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="u-mono min-w-0 flex-1 normal-case tracking-[0.01em] text-ink/50">
+          <p className="u-mono min-w-full flex-1 normal-case tracking-[0.01em] text-ink/50 sm:min-w-0">
             {error ? (
               <span className="text-mango-deep">{error}</span>
             ) : flash ? (
@@ -1424,6 +1446,16 @@ export default function ContentEditor() {
             ) : (
               "Contenido original"
             )}
+            {bad.length > 0 && !error && tab !== "dia" ? (
+              <button
+                type="button"
+                onClick={() => setTab("dia")}
+                className="block min-h-11 text-left text-mango-deep underline underline-offset-4 sm:ml-3 sm:inline"
+              >
+                {bad.length === 1 ? "Una oferta del día no baja" : `${bad.length} ofertas del día no bajan`} el
+                precio. Revisar
+              </button>
+            ) : null}
           </p>
 
           <div className="flex items-center gap-2">

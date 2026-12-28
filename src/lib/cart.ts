@@ -1,4 +1,4 @@
-import type { BuilderConfig, Category, Pricing, Size } from "./content";
+import type { Product, BuilderConfig, Category, Pricing, Size } from "./content";
 import type { SiteContent, Topping } from "./site";
 
 /**
@@ -181,6 +181,35 @@ export function offerPriceOf(
   ctx: PriceCtx,
 ) {
   return offerBase + priceOf(product, sizeId, ctx) - priceOf(product, firstSizeId(product, ctx), ctx);
+}
+
+/**
+ * El precio de lista contra el que compite la oferta: el del primer vaso en
+ * que se vende, que es el que la tienda enseña tachado. No es `fromPrice` (el
+ * más barato) ni `product.price` (de antes de los precios por tamaño).
+ */
+export const offerListPrice = (product: Priced, ctx: PriceCtx) =>
+  priceOf(product, firstSizeId(product, ctx), ctx);
+
+/**
+ * Las bebidas del día cuya «oferta» no baja el precio. Pasa al escribirla mal,
+ * y también al bajar el precio en el menú sin acordarse de la oferta.
+ */
+export function badOffers(site: {
+  sizes: Size[];
+  categories: Category[];
+  products: Product[];
+  dailyIds: string[];
+  dailyOffer: Record<string, { price: number }>;
+}) {
+  return [...new Set(site.dailyIds)].flatMap((id) => {
+    const product = site.products.find((p) => p.id === id);
+    const offer = site.dailyOffer[id];
+    if (!product || !offer) return [];
+    const normal = offerListPrice(product, site);
+    // Sin precio normal no hay con qué comparar: ese aviso es otro.
+    return normal > 0 && offer.price >= normal ? [{ id, over: offer.price - normal, normal }] : [];
+  });
 }
 
 /**

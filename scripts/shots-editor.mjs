@@ -53,7 +53,7 @@ for (const d of [
   await page.screenshot({ path: `${OUT}/${d.name}-producto.png` });
 
   // Del día
-  await page.getByRole("button", { name: "Del día" }).click();
+  await page.getByRole("button", { name: /^Del día/ }).click();
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${OUT}/${d.name}-dia.png` });
 
