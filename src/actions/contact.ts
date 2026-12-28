@@ -1,7 +1,6 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { headers } from "next/headers";
 import { after } from "next/server";
 import { and, count, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -13,6 +12,8 @@ import {
   type ContactMessage,
 } from "@/lib/contact";
 import { pushToStaff } from "@/lib/push";
+import { clientIp, tooMany } from "@/lib/rate-limit";
+import { safeError } from "@/lib/safe-error";
 import { requireStaff } from "@/lib/session";
 
 /**
@@ -28,20 +29,6 @@ const WINDOW_MS = 10 * 60_000;
 const MAX_PER_IP = 5;
 const MAX_PER_EMAIL = 5;
 const MAX_TOTAL = 60;
-
-const hits = new Map<string, { count: number; until: number }>();
-function throttled(ip: string) {
-  const now = Date.now();
-  // Sin esto el mapa crecería mientras el servidor siga vivo.
-  if (hits.size > 500) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
-  const e = hits.get(ip);
-  if (!e || e.until < now) {
-    hits.set(ip, { count: 1, until: now + WINDOW_MS });
-    return false;
-  }
-  e.count++;
-  return e.count > MAX_PER_IP;
-}
 
 const text = (v: unknown) => (typeof v === "string" ? v.replace(/\r\n/g, "\n").trim() : "");
 
@@ -66,12 +53,10 @@ export async function sendContactMessage(
     return { error: `El mensaje pasa de ${CONTACT_LIMITS.body} caracteres. Acórtalo un poco.` };
   }
 
-  const tooMany = { error: "Van muchos mensajes seguidos. Espera unos minutos y vuelve a enviarlo." };
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  if (throttled(ip)) return tooMany;
+  const wait = { error: "Van muchos mensajes seguidos. Espera unos minutos y vuelve a enviarlo." };
+  if (await tooMany("contacto", await clientIp(), MAX_PER_IP, WINDOW_MS)) return wait;
 
   try {
-    // El mapa de arriba es de cada instancia del servidor; esto vale para todas.
     const [recent] = await db
       .select({
         total: count(),
@@ -79,7 +64,7 @@ export async function sendContactMessage(
       })
       .from(contactMessages)
       .where(gt(contactMessages.createdAt, new Date(Date.now() - WINDOW_MS)));
-    if (Number(recent.total) >= MAX_TOTAL || recent.mine >= MAX_PER_EMAIL) return tooMany;
+    if (Number(recent.total) >= MAX_TOTAL || recent.mine >= MAX_PER_EMAIL) return wait;
 
     await db.insert(contactMessages).values({
       id: randomUUID(),
@@ -90,7 +75,7 @@ export async function sendContactMessage(
       body,
     });
   } catch (err) {
-    console.error("[contacto] no se pudo guardar:", err);
+    console.error("[contacto] no se pudo guardar:", safeError(err));
     return { error: "No se pudo enviar. Tu mensaje sigue aquí: inténtalo de nuevo." };
   }
 

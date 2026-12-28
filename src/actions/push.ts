@@ -8,8 +8,10 @@ import {
   pushEnabled,
   removeSubscription,
   saveSubscription,
+  validSubscription,
   type SubscriptionInput,
 } from "@/lib/push";
+import { tooMany } from "@/lib/rate-limit";
 
 /**
  * Suscribirse a los avisos desde el navegador.
@@ -38,8 +40,9 @@ export async function subscribePush(
   if (!pushEnabled()) return { error: "Los avisos no están configurados." };
   const [customer, user] = await Promise.all([getCustomer(), getSessionUser()]);
   if (!customer && !user) return { error: "Entra a tu cuenta para activar los avisos." };
-  if (typeof sub?.endpoint !== "string" || !sub.keys?.p256dh || !sub.keys?.auth) {
-    return { error: "Suscripción inválida." };
+  if (!validSubscription(sub)) return { error: "Este navegador no permite recibir avisos." };
+  if (await tooMany("push", customer?.id ?? user!.id, 20, 60 * 60_000)) {
+    return { error: "Demasiados intentos. Prueba en un rato." };
   }
   const ua = (await headers()).get("user-agent");
   await saveSubscription(sub, { customerId: customer?.id, userId: user?.id }, ua);

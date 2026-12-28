@@ -16,6 +16,8 @@ import {
   type KioskSession,
 } from "@/lib/kiosk";
 import { checkPasswordStrength } from "@/lib/password";
+import { clientIp, forgive, tooMany } from "@/lib/rate-limit";
+import { safeError } from "@/lib/safe-error";
 import { requireUser } from "@/lib/session";
 import { loadSiteContent } from "./content";
 import { createOrder } from "@/lib/create-order";
@@ -35,34 +37,20 @@ import type { CartLine } from "@/lib/cart";
 /* Lo que hace la tablet                                              */
 /* ------------------------------------------------------------------ */
 
-const intentos = new Map<string, { n: number; hasta: number }>();
 const MAX_INTENTOS = 10;
 const VENTANA = 10 * 60 * 1000;
 
 /**
- * Freno a la fuerza bruta. En memoria, así que se reinicia con el servidor y
- * no se comparte entre instancias: es un primer filtro, no la defensa. Con
- * varias instancias esto se mueve a la base.
- *
- * Va por IP, no global: con un contador único, cualquiera podría gastar los
- * diez intentos desde fuera y dejar a la tienda sin poder montar su tablet.
+ * Freno a la fuerza bruta. Va por IP, no global: con un contador único,
+ * cualquiera podría gastar los diez intentos desde fuera y dejar a la tienda
+ * sin poder montar su tablet.
  */
-async function frenado() {
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  const ahora = Date.now();
-  const e = intentos.get(ip);
-  if (!e || e.hasta < ahora) {
-    intentos.set(ip, { n: 1, hasta: ahora + VENTANA });
-    return false;
-  }
-  e.n++;
-  return e.n > MAX_INTENTOS;
-}
+const frenado = async () => tooMany("quiosco", await clientIp(), MAX_INTENTOS, VENTANA);
+const limpiarFreno = async () => forgive("quiosco", await clientIp());
 
-async function limpiarFreno() {
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  intentos.delete(ip);
-}
+const METODOS = ["tarjeta", "efectivo", "transferencia"] as const;
+/** Lo que se tocó en la pantalla, sólo si es una de las tres opciones. */
+const metodo = (v: unknown) => METODOS.find((m) => m === v);
 
 export async function unlockKiosk(
   password: string,
@@ -148,7 +136,7 @@ export async function placeKioskOrder(
       // otro distinto en la barra.
       expectedTotal,
     },
-    { payment: "pendiente", paymentMethod },
+    { payment: "pendiente", paymentMethod: metodo(paymentMethod) },
   );
 
   if ("error" in res) return res;
@@ -213,7 +201,7 @@ export async function startKioskPayment(
       .update(orders)
       .set({ status: "fallido", statusAt: new Date() })
       .where(eq(orders.id, created.id));
-    console.error("[bold] quiosco: no se pudo crear el link", err);
+    console.error("[bold] quiosco: no se pudo crear el link:", safeError(err));
     return { error: "No se pudo abrir el pago en línea. Puedes pagar en caja." };
   }
 }
@@ -251,7 +239,7 @@ export async function kioskPayAtCounter(
       status: "nuevo",
       statusAt: new Date(),
       payment: "pendiente",
-      paymentMethod: paymentMethod ?? null,
+      paymentMethod: metodo(paymentMethod) ?? null,
     })
     .where(and(eq(orders.id, orderId), eq(orders.status, "pago")));
   return { ok: true };

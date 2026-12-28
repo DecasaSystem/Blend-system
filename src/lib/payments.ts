@@ -54,6 +54,18 @@ export function paymentsEnabled() {
   return Boolean(apiKey);
 }
 
+/**
+ * ¿Una firma buena prueba que el aviso es de Bold?
+ *
+ * En modo pruebas Bold firma con la llave vacía, y una firma con la llave vacía
+ * la hace cualquiera. Si en producción quedara `BOLD_SECRET_KEY=` sin rellenar,
+ * bastaría un POST para marcar un pedido como pagado. Sin llave de verdad el
+ * aviso vale sólo como «ve y pregunta»: manda lo que conteste Bold.
+ */
+export function signatureIsProof() {
+  return Boolean(secretKey);
+}
+
 export type PaymentInput = {
   /** El número de pedido. Viaja como `reference` del link. */
   orderId: string;
@@ -242,6 +254,9 @@ export function readPaymentEvent(
 
   const reference = event.data?.metadata?.reference;
   const amount = event.data?.amount?.total;
+  const currency = event.data?.amount?.currency;
+  // Diez mil de otra moneda no son diez mil pesos.
+  if (currency && currency !== CURRENCY) throw new Error("El aviso viene en otra moneda.");
   if (typeof reference !== "string" || !reference || typeof amount !== "number") {
     throw new Error("El aviso no trae referencia o monto.");
   }

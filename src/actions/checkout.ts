@@ -7,6 +7,7 @@ import { orders } from "@/db/schema";
 import { createOrder, type PlaceOrderInput } from "@/lib/create-order";
 import { paymentsEnabled, startPayment } from "@/lib/payments";
 import { getCustomer } from "@/lib/customer-session";
+import { safeError } from "@/lib/safe-error";
 
 /**
  * Pagar en línea (Bold: tarjeta, PSE, Nequi, Botón Bancolombia).
@@ -54,12 +55,10 @@ export async function payWithCard(
       .set({ status: "fallido", statusAt: new Date() })
       .where(eq(orders.id, created.id));
 
-    return {
-      error:
-        err instanceof Error
-          ? `No se pudo abrir el pago: ${err.message}`
-          : "No se pudo abrir el pago.",
-    };
+    // El motivo es para el log: al cliente no le sirve, y puede traer detalles
+    // internos (la consulta que falló, la respuesta de Bold).
+    console.error("[bold] no se pudo abrir el pago:", safeError(err));
+    return { error: "No se pudo abrir el pago. Inténtalo otra vez en un momento." };
   }
 }
 

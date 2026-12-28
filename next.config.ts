@@ -13,6 +13,9 @@ import type { NextConfig } from "next";
  * - La ubicación sólo la pide la propia tienda (el repartidor en la moto);
  *   cámara y micrófono, nadie.
  *
+ * - Ni plugins (`object-src`), ni un `<base>` o un formulario inyectado que
+ *   mande lo que se escribe a otro sitio (`base-uri`, `form-action`).
+ *
  * No hay Content-Security-Policy completa a propósito: Google, Bold,
  * Cloudinary y los mapas cargan cosas de varios dominios y una lista mal
  * hecha rompe el pago sin avisar. Es el siguiente paso, probándola antes en
@@ -20,7 +23,10 @@ import type { NextConfig } from "next";
  */
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  {
+    key: "Content-Security-Policy",
+    value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+  },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },

@@ -5,6 +5,7 @@ import webpush from "web-push";
 import { eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import { pushSubscriptions, users } from "@/db/schema";
+import { safeError } from "@/lib/safe-error";
 
 /**
  * Notificaciones push (Web Push).
@@ -50,13 +51,45 @@ export type SubscriptionInput = {
   keys: { p256dh: string; auth: string };
 };
 
+/**
+ * Los servicios de avisos de los navegadores.
+ *
+ * La dirección la manda el navegador y luego es el servidor quien le escribe.
+ * Aceptar cualquiera dejaba usar la tienda para mandar peticiones a donde uno
+ * quisiera, incluida la red interna de donde corre.
+ */
+const PUSH_HOSTS = [
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "jmt17.google.com",
+  "push.services.mozilla.com",
+  "push.apple.com",
+  "notify.windows.com",
+];
+
+export function validSubscription(sub: unknown): sub is SubscriptionInput {
+  const s = sub as Partial<SubscriptionInput> | null;
+  if (typeof s?.endpoint !== "string" || s.endpoint.length > 1000) return false;
+  const key = (v: unknown) => typeof v === "string" && /^[\w+/=-]{8,200}$/.test(v);
+  if (!key(s.keys?.p256dh) || !key(s.keys?.auth)) return false;
+  try {
+    const url = new URL(s.endpoint);
+    return (
+      url.protocol === "https:" &&
+      !url.port &&
+      PUSH_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith(`.${h}`))
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Guarda (o refresca) la suscripción de un aparato, atada a quien está en sesión. */
 export async function saveSubscription(
   sub: SubscriptionInput,
   owner: { customerId?: string | null; userId?: string | null },
   userAgent?: string | null,
 ) {
-  if (!sub.endpoint.startsWith("https://")) throw new Error("Suscripción inválida.");
   await db
     .insert(pushSubscriptions)
     .values({
@@ -126,7 +159,7 @@ async function deliver(rows: Row[], payload: PushPayload) {
         if (status === 404 || status === 410) {
           await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, r.id));
         } else {
-          console.warn("[push] no se pudo entregar:", status ?? err);
+          console.warn("[push] no se pudo entregar:", status ?? safeError(err));
         }
       }
     }),

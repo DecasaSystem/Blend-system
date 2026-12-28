@@ -174,6 +174,20 @@ export const courierPositions = pgTable("courier_positions", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Cuántas veces se ha intentado algo hace poco (ver `src/lib/rate-limit.ts`).
+ * `key` es un hash: aquí no se guarda ni la IP ni el correo de nadie.
+ */
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("rate_limits_reset_idx").on(t.resetAt)],
+);
+
 /** Contador de los números de pedido. Una sola fila. */
 export const counters = pgTable("counters", {
   name: text("name").primaryKey(),

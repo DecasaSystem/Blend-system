@@ -64,6 +64,9 @@ export type DeliveryMode = "envio" | "recoger";
 
 export const MAX_QTY = 20;
 
+/** Líneas distintas en un pedido. Nadie pide más; sin tope se podía mandar un pedido infinito. */
+export const MAX_LINES = 40;
+
 /** `productId` de un adicional que se pide suelto; cuál es va en `keySuffix`. */
 export const LOOSE_TOPPING = "topping";
 
@@ -238,7 +241,12 @@ export function offerPriceOf(
   sizeId: string | undefined,
   ctx: PriceCtx,
 ) {
-  return offerBase + priceOf(product, sizeId, ctx) - priceOf(product, firstSizeId(product, ctx), ctx);
+  // Con una oferta mal puesta y un segundo vaso más barato que el primero, la
+  // resta podía dar menos de cero: un precio nunca lo es.
+  return Math.max(
+    0,
+    offerBase + priceOf(product, sizeId, ctx) - priceOf(product, firstSizeId(product, ctx), ctx),
+  );
 }
 
 /**
@@ -382,6 +390,17 @@ export function describe(line: CartLine, sizes: Size[] = []): string {
     .join(" · ");
 }
 
+/** Un color de verdad, o nada: un `url(…)` haría que la pantalla de la barra llame a otro sitio. */
+const hexColor = (v: unknown) =>
+  typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
+
+/** Lo que llega del navegador como texto de verdad: sin otros tipos, sin caracteres de control. */
+export function plainText(value: unknown, max: number): string {
+  if (typeof value !== "string") return "";
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max);
+}
+
 /**
  * Vuelve a armar las líneas del pedido contra el contenido publicado.
  *
@@ -389,14 +408,30 @@ export function describe(line: CartLine, sizes: Size[] = []): string {
  * nombre, el color y el precio unitario que trae se descartan y se calculan de
  * nuevo aquí. Sin esto, cambiar `unitPrice` en el navegador antes de pagar
  * bastaría para llevarse el pedido por lo que uno quisiera.
+ *
+ * Cada línea se arma campo por campo, sin copiar la que llegó: lo que no se
+ * reconoce no se guarda. Copiarla dejaba pasar un nombre que no era texto, y
+ * ese pedido rompía el tablero de la barra entero.
  */
 export function repriceLines(
   lines: CartLine[],
   site: SiteContent,
 ): { lines: CartLine[] } | { error: string } {
   const out: CartLine[] = [];
+  if (lines.length > MAX_LINES) {
+    return { error: `Un pedido lleva como mucho ${MAX_LINES} productos distintos. Escríbenos si es más grande.` };
+  }
+  /** Unidades del día ya pedidas en este mismo pedido, sumando todas sus líneas. */
+  const offerUsed = new Map<string, number>();
 
   for (const line of lines) {
+    if (!line || typeof line !== "object") return { error: "Hay un producto que no es válido." };
+    // Tal cual llegan, que con ellas se encuentra la línea en el carrito del
+    // navegador (`refreshLines`); al guardar el pedido se numeran de nuevo.
+    const key = typeof line.key === "string" ? line.key.slice(0, 1000) : `l${out.length}`;
+    const keySuffix = typeof line.keySuffix === "string" ? line.keySuffix.slice(0, 500) : undefined;
+    const rawExtras = Array.isArray(line.options?.extras) ? line.options.extras : [];
+    const askedExtras = [...new Set(rawExtras)];
     const qty = Math.floor(Number(line.qty));
     if (!Number.isFinite(qty) || qty < 1) return { error: "Hay una cantidad que no es válida." };
 
@@ -429,23 +464,25 @@ export function repriceLines(
 
       // Los adicionales sólo se cobran si el constructor los ofrece y siguen
       // existiendo; el dulzor no aplica y se deja neutro.
-      const raw = line.options?.extras;
-      const asked = Array.isArray(raw) ? raw : [];
       const options = builderOptions(
         base.name,
-        site.builder.toppings ? asked.filter((n) => site.toppings.some((t) => t.name === n)) : [],
-        String(line.options?.note ?? "").slice(0, 140),
+        site.builder.toppings ? askedExtras.filter((n) => site.toppings.some((t) => t.name === n)) : [],
+        plainText(line.options?.note, 140),
         sizeId,
       );
 
       out.push({
-        ...line,
+        key,
+        productId: "custom",
+        // El nombre es un juego del constructor («Mango Terco»): va el que vio
+        // el cliente, pero sólo si es texto. El color, sólo si es un color.
+        name: plainText(line.name, 60) || "Tu blend",
+        color: hexColor(line.color) ?? base.color,
+        keySuffix,
         custom: [base.name, ...known],
         options,
         unitPrice: unitPrice(price, options, site.toppings),
         basePrice: price,
-        listPrice: undefined,
-        offerLabel: undefined,
         qty: Math.min(qty, MAX_QTY),
       });
       continue;
@@ -455,15 +492,15 @@ export function repriceLines(
     // producto del menú, y buscarlo ahí dejaba sin poder pagar a quien lo sumó.
     if (line.productId === LOOSE_TOPPING) {
       const topping = site.toppings.find((t) => t.name === line.keySuffix);
-      if (!topping) return { error: `«${line.name}» ya no está disponible.` };
+      if (!topping) return { error: `«${plainText(line.name, 60)}» ya no está disponible.` };
       out.push({
-        ...line,
+        key,
+        productId: LOOSE_TOPPING,
         name: topping.name,
-        options: undefined,
+        color: hexColor(line.color) ?? "#8FD14F",
+        keySuffix,
         basePrice: topping.price,
         unitPrice: topping.price,
-        listPrice: undefined,
-        offerLabel: undefined,
         qty: Math.min(qty, MAX_QTY),
       });
       continue;
@@ -472,7 +509,7 @@ export function repriceLines(
     // Todo lo que se vende vive en el catálogo: el quiosco sólo elige qué
     // mostrar, no crea productos aparte.
     const product = site.products.find((p) => p.id === line.productId);
-    if (!product) return { error: `«${line.name}» ya no está en el menú.` };
+    if (!product) return { error: `«${plainText(line.name, 60)}» ya no está en el menú.` };
     if (product.soldOut) return { error: `«${product.name}» se agotó.` };
 
     // La oferta del día sólo vale si sigue publicada y aún quedan unidades.
@@ -481,14 +518,24 @@ export function repriceLines(
     const offerValid = onOffer && site.dailyIds.includes(product.id) && offer && offer.left > 0;
     if (onOffer && !offerValid) return { error: `La oferta de «${product.name}» ya terminó.` };
 
-    const cap = Math.min(offerValid ? offer.left : MAX_QTY, MAX_QTY);
+    // El tope es por bebida y no por línea: partir el pedido en varias líneas
+    // con notas distintas no da más unidades a precio rebajado.
+    const used = offerUsed.get(product.id) ?? 0;
+    const cap = Math.min(offerValid ? offer.left - used : MAX_QTY, MAX_QTY);
+    if (cap < 1) {
+      return { error: `Sólo quedan ${offer.left} de «${product.name}» al precio del día.` };
+    }
+    const units = Math.min(qty, cap);
+    if (offerValid) offerUsed.set(product.id, used + units);
 
     // Un topping o un tamaño que el equipo borró no puede seguir cobrándose.
-    const options = line.options
+    const options: LineOptions | undefined = line.options
       ? {
-          ...line.options,
-          extras: line.options.extras.filter((n) => site.toppings.some((t) => t.name === n)),
-          note: String(line.options.note ?? "").slice(0, 140),
+          size: String(line.options.size ?? ""),
+          base: plainText(line.options.base, 60),
+          sweet: SWEETNESS.find((s) => s.id === line.options?.sweet)?.id ?? "normal",
+          extras: askedExtras.filter((n) => site.toppings.some((t) => t.name === n)),
+          note: plainText(line.options.note, 140),
         }
       : undefined;
 
@@ -504,7 +551,8 @@ export function repriceLines(
       : salePrice(product, options?.size, site);
 
     out.push({
-      ...line,
+      key,
+      productId: product.id,
       name: product.name,
       color: product.color,
       options,
@@ -512,8 +560,9 @@ export function repriceLines(
       listPrice: offerValid || discount ? lista : undefined,
       offerLabel: offerValid ? "Precio del día" : discount ? discountLabel(discount) : undefined,
       maxQty: offerValid ? offer.left : undefined,
+      keySuffix,
       unitPrice: unitPrice(price, options, extrasFor(site.toppings, discount)),
-      qty: Math.min(qty, cap),
+      qty: units,
     });
   }
 

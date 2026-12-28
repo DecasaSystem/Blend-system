@@ -41,7 +41,7 @@ async function link({ googleId, email, name }) {
 
   const [byEmail] = await sql`select id from customers where lower(email) = ${email}`;
   if (byEmail) {
-    await sql`update customers set google_id = ${googleId} where id = ${byEmail.id}`;
+    await sql`update customers set google_id = ${googleId}, password_hash = null where id = ${byEmail.id}`;
     return { id: byEmail.id, via: "correo" };
   }
 
@@ -105,7 +105,8 @@ try {
   const [despues] =
     await sql`select password_hash, google_id from customers where id = ${antes.id}`;
   check("guarda el identificador de Google", despues.google_id === googleIdExistente);
-  check("conserva la contraseña que ya tenía", despues.password_hash !== null);
+  // Nadie comprobó que el correo fuera de quien se registró; Google sí.
+  check("la contraseña de antes deja de valer", despues.password_hash === null);
 
   // --- Volver a entrar con Google: ahora se reconoce por su identificador ---
   const otraVez = await link({

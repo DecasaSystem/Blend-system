@@ -1,11 +1,10 @@
 "use server";
 
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders, users } from "@/db/schema";
 import { createOrder, type PlaceOrderInput } from "@/lib/create-order";
 import { expireStalePayments } from "@/lib/settle-payment";
-import { paymentsEnabled } from "@/lib/payments";
 import { after } from "next/server";
 import { pushToCustomer } from "@/lib/push";
 import { requireStaff } from "@/lib/session";
@@ -49,15 +48,13 @@ function toOrder(row: typeof orders.$inferSelect & { courierName: string | null 
   };
 }
 
-/** Único punto público: fuerza siempre "pendiente". */
+/**
+ * Único punto público: fuerza siempre "pendiente". Que un domicilio no entre
+ * por aquí cuando hay pago en línea lo decide `createOrder`.
+ */
 export async function placeOrder(
   input: PlaceOrderInput,
 ): Promise<{ id: string; total: number } | { error: string }> {
-  // Los domicilios se pagan en línea: el repartidor no cobra. Sin pasarela
-  // configurada no hay alternativa, y se acepta al recibir como siempre.
-  if (input.mode === "envio" && paymentsEnabled()) {
-    return { error: "Los domicilios se pagan en línea al hacer el pedido." };
-  }
   return createOrder(input, { payment: "pendiente" });
 }
 
@@ -84,11 +81,14 @@ export async function updateOrderStatus(id: string, status: BoardStatus) {
   const [o] = await db
     .update(orders)
     .set({ status, statusAt: new Date() })
-    .where(eq(orders.id, id))
+    // Y sólo desde ellas: uno que espera el pago lo libera Bold, no una llamada
+    // con su número.
+    .where(and(eq(orders.id, id), inArray(orders.status, [...STATUSES])))
     .returning({ id: orders.id, mode: orders.mode, customerId: orders.customerId });
+  if (!o) return { error: "Ese pedido ya no está en el tablero." };
   // Al cliente con cuenta se le avisa de lo que le importa: que ya puede
   // pasar a recogerlo. Los domicilios avisan desde el reparto («va en camino»).
-  if (o?.customerId && status === "listo" && o.mode === "recoger") {
+  if (o.customerId && status === "listo" && o.mode === "recoger") {
     after(() =>
       pushToCustomer(o.customerId!, {
         title: `Tu pedido ${o.id} está listo`,
@@ -98,12 +98,6 @@ export async function updateOrderStatus(id: string, status: BoardStatus) {
       }),
     );
   }
-  return { ok: true };
-}
-
-export async function deleteOrder(id: string) {
-  await requireStaff();
-  await db.delete(orders).where(eq(orders.id, id));
   return { ok: true };
 }
 

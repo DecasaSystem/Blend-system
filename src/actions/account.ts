@@ -1,7 +1,6 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
 import { revalidatePath } from "next/cache";
@@ -15,32 +14,15 @@ import {
   getCustomer,
   requireCustomer,
 } from "@/lib/customer-session";
-import { verifyGoogleCredential, type GoogleProfile } from "@/lib/google";
+import { verifyGoogleCredential } from "@/lib/google";
+import { linkGoogleCustomer } from "@/lib/google-account";
+import { clientIp, loginSucceeded, loginThrottled, tooMany } from "@/lib/rate-limit";
+import { safeError } from "@/lib/safe-error";
 import type { Order } from "@/lib/orders";
 
 /** Cuentas de clientes: registro, entrada, direcciones y pedidos propios. */
 
 export type AccountState = { error?: string };
-
-const attempts = new Map<string, { count: number; until: number }>();
-const MAX_ATTEMPTS = 10;
-const WINDOW_MS = 10 * 60 * 1000;
-
-function throttled(key: string) {
-  const now = Date.now();
-  const entry = attempts.get(key);
-  if (!entry || entry.until < now) {
-    attempts.set(key, { count: 1, until: now + WINDOW_MS });
-    return false;
-  }
-  entry.count++;
-  return entry.count > MAX_ATTEMPTS;
-}
-
-async function clientKey(email: string) {
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  return `${ip}:${email}`;
-}
 
 export async function signUp(_prev: AccountState, formData: FormData): Promise<AccountState> {
   const name = String(formData.get("name") ?? "").trim();
@@ -51,10 +33,17 @@ export async function signUp(_prev: AccountState, formData: FormData): Promise<A
   const password = String(formData.get("password") ?? "");
 
   if (!name || !email || !password) return { error: "Faltan datos por llenar." };
-  if (!email.includes("@")) return { error: "Ese correo no parece válido." };
+  if (email.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { error: "Ese correo no parece válido." };
+  }
 
   const weak = checkPasswordStrength(password);
   if (weak) return { error: weak };
+
+  // Holgado: en el Wi-Fi de la tienda varias personas salen por la misma IP.
+  if (await tooMany("registro", await clientIp(), 20, 60 * 60_000)) {
+    return { error: "Van muchos registros seguidos desde esta red. Prueba en un rato." };
+  }
 
   const [existing] = await db
     .select({ id: customers.id })
@@ -67,13 +56,20 @@ export async function signUp(_prev: AccountState, formData: FormData): Promise<A
   if (existing) return { error: "Ya hay una cuenta con ese correo. Entra con tu contraseña." };
 
   const id = randomUUID();
-  await db.insert(customers).values({
-    id,
-    email,
-    name: name.slice(0, 120),
-    phone: phone.slice(0, 40) || null,
-    passwordHash: await hashPassword(password),
-  });
+  try {
+    await db.insert(customers).values({
+      id,
+      email,
+      name: name.slice(0, 120),
+      phone: phone.slice(0, 40) || null,
+      passwordHash: await hashPassword(password),
+    });
+  } catch (err) {
+    // Dos registros a la vez con el mismo correo, o la base caída. El error
+    // crudo lleva el correo y el hash de la contraseña: no puede ir al log.
+    console.error("[cuenta] no se pudo crear:", safeError(err));
+    return { error: "No se pudo crear la cuenta. Inténtalo otra vez." };
+  }
 
   await createCustomerSession(id);
   redirect(safeNext(formData.get("next"), "/", "/cuenta"));
@@ -86,7 +82,7 @@ export async function signIn(_prev: AccountState, formData: FormData): Promise<A
   const password = String(formData.get("password") ?? "");
 
   if (!email || !password) return { error: "Escribe tu correo y tu contraseña." };
-  if (throttled(await clientKey(email))) {
+  if (await loginThrottled("cliente", email)) {
     return { error: "Demasiados intentos. Espera unos minutos." };
   }
 
@@ -116,6 +112,7 @@ export async function signIn(_prev: AccountState, formData: FormData): Promise<A
 
   if (!customer || !ok) return { error: "Correo o contraseña incorrectos." };
 
+  await loginSucceeded("cliente", email);
   await db.update(customers).set({ lastLoginAt: new Date() }).where(eq(customers.id, customer.id));
   await createCustomerSession(customer.id);
   redirect(safeNext(formData.get("next"), "/", "/cuenta"));
@@ -126,67 +123,15 @@ export async function signOut() {
   redirect("/");
 }
 
-/**
- * Encuentra o crea la cuenta que corresponde a un perfil de Google.
- *
- * Tres casos:
- *  - Ya entró antes con Google: se reconoce por su `googleId`, aunque haya
- *    cambiado el correo en Google.
- *  - Tenía cuenta con contraseña y el mismo correo: se vincula, no se duplica.
- *    Es seguro porque Google ya confirmó que ese correo es suyo.
- *  - No existe: se crea.
- *
- * Está aparte de `signInWithGoogle` para poder probarla sin un token real.
- */
-export async function linkGoogleCustomer(profile: GoogleProfile): Promise<string> {
-  const [byGoogle] = await db
-    .select({ id: customers.id })
-    .from(customers)
-    .where(eq(customers.googleId, profile.googleId))
-    .limit(1);
-
-  if (byGoogle) {
-    await db
-      .update(customers)
-      .set({ lastLoginAt: new Date() })
-      .where(eq(customers.id, byGoogle.id));
-    return byGoogle.id;
-  }
-
-  const [byEmail] = await db
-    .select({ id: customers.id })
-    .from(customers)
-    .where(sql`lower(${customers.email}) = ${profile.email}`)
-    .limit(1);
-
-  if (byEmail) {
-    await db
-      .update(customers)
-      .set({ googleId: profile.googleId, lastLoginAt: new Date() })
-      .where(eq(customers.id, byEmail.id));
-    return byEmail.id;
-  }
-
-  const id = randomUUID();
-  await db.insert(customers).values({
-    id,
-    email: profile.email,
-    name: profile.name.slice(0, 120),
-    googleId: profile.googleId,
-    // Sin contraseña: esta cuenta entra por Google.
-    passwordHash: null,
-    lastLoginAt: new Date(),
-  });
-  return id;
-}
-
 /** Entrar con Google desde el navegador. */
 export async function signInWithGoogle(credential: string, next?: string): Promise<AccountState> {
   let profile;
   try {
     profile = await verifyGoogleCredential(credential);
   } catch (err) {
-    console.warn("[google] token rechazado:", err instanceof Error ? err.message : err);
+    // Sólo el motivo: detrás de los dos puntos la librería pega el token entero
+    // o el correo de quien intentaba entrar.
+    console.warn("[google] token rechazado:", safeError(err).split(":")[0]);
     return { error: "No se pudo entrar con Google. Inténtalo otra vez." };
   }
 
