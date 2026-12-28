@@ -88,7 +88,7 @@ try {
   // Contenido de fábrica: Mango Terco a 17.900 el chico y 22.400 el grande,
   // con precio del día de 14.900 sobre el chico. La rebaja es la misma en los
   // dos vasos, así que el grande del día sale a 19.400. Granola +4.500.
-  // Acotado a la sección: la misma bebida sale también en el menú de abajo.
+  // Acotado a la sección: la misma bebida puede salir también en la muestra del menú.
   await tienda
     .locator("#del-dia")
     .getByRole("button", { name: /Personalizar Mango Terco/ })
@@ -109,13 +109,13 @@ try {
 
   await hojaDia.getByRole("button", { name: /Grande/ }).click();
   await hojaDia.getByRole("button", { name: /Granola de la casa/ }).click();
-  const botonDia = await hojaDia.getByRole("button", { name: /Agregar ·/ }).innerText();
+  const botonDia = await hojaDia.getByRole("button", { name: /^Agregar\s*\$/ }).innerText();
   check(
     "personalizar parte del precio del día, no del de lista",
     botonDia.includes("23.900"),
     botonDia.replace(/\s+/g, " "),
   );
-  await hojaDia.getByRole("button", { name: /Agregar ·/ }).click();
+  await hojaDia.getByRole("button", { name: /^Agregar\s*\$/ }).click();
   await tienda.waitForTimeout(400);
 
   // Y el servidor tiene que seguir reconociéndola como oferta al cobrar.
@@ -152,8 +152,8 @@ try {
   await bebida.getByLabel("Grande · 500 ml").fill("25200");
   await publish(admin);
 
-  await tienda.goto(URL, { waitUntil: "networkidle" });
-  // Ésta a precio de lista, la del menú: la del día tiene su propio bloque arriba.
+  // Ésta a precio de lista, la del menú: la del día sale en la portada.
+  await tienda.goto(`${URL}/menu`, { waitUntil: "networkidle" });
   await tienda
     .locator("#menu")
     .getByRole("button", { name: /Personalizar Mango Terco/ })
@@ -186,9 +186,9 @@ try {
   await hoja.getByRole("button", { name: /Grande/ }).click();
   await hoja.getByRole("button", { name: /Miel de café/ }).click();
   // 25.200 del vaso grande + 9.100 del adicional
-  const boton = await hoja.getByRole("button", { name: /Agregar ·/ }).innerText();
+  const boton = await hoja.getByRole("button", { name: /^Agregar\s*\$/ }).innerText();
   check("suma bien en la hoja", boton.includes("34.300"), boton.replace(/\s+/g, " "));
-  await hoja.getByRole("button", { name: /Agregar ·/ }).click();
+  await hoja.getByRole("button", { name: /^Agregar\s*\$/ }).click();
 
   await tienda.goto(`${URL}/checkout`, { waitUntil: "networkidle" });
   check(

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSite } from "./SiteProvider";
+import { mediaUrl } from "@/lib/media";
 
 /**
  * Marca. Si el equipo subió un logo, se usa ese; si no, se dibujan las tres
@@ -18,7 +19,7 @@ export default function Logo({ size = 34 }: { size?: number }) {
         {/* El archivo trae un margen casi blanco alrededor; se recorta con scale. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={brand.logo}
+          src={mediaUrl(brand.logo, { width: 320 })}
           alt={brand.name}
           className="h-full w-full scale-[1.08] object-cover"
         />

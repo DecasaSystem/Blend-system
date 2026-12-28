@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "maplibre-gl/dist/maplibre-gl.css";
 
 /* ------------------------------------------------------------------
    BLEND — sistema visual "sobreimpresión"
@@ -27,6 +26,8 @@
   --font-mono: var(--font-martian), ui-monospace, "SF Mono", monospace;
 
   --ease-blend: cubic-bezier(0.2, 0.85, 0.2, 1);
+  /* Con un pequeño rebote al llegar: para lo que «cae» en su sitio. */
+  --ease-pop: cubic-bezier(0.25, 1.45, 0.45, 1);
 }
 
 @layer base {
@@ -140,6 +141,18 @@
     will-change: transform;
   }
 
+  /* En el teléfono, mezclar capas a pantalla completa en cada cuadro es lo que
+     hace que el scroll se trabe: ahí las manchas se quedan quietas y sin grano. */
+  @media (hover: none) {
+    .grain {
+      display: none;
+    }
+    .ink-blob.drift {
+      animation: none;
+      will-change: auto;
+    }
+  }
+
   .ink-field[data-tone="dark"] .ink-blob {
     mix-blend-mode: screen;
     filter: blur(6px);
@@ -154,12 +167,12 @@
     background: #fffdfb;
     box-shadow: 4px 5px 0 0 var(--color-ink);
     transition:
-      transform 0.35s var(--ease-blend),
-      box-shadow 0.35s var(--ease-blend);
+      transform 0.16s var(--ease-blend),
+      box-shadow 0.16s var(--ease-blend);
   }
 
   @media (hover: hover) {
-    .card-ink:hover {
+    .card-ink:not(.card-still):hover {
       transform: translate(-2px, -3px);
       box-shadow: 7px 9px 0 0 var(--color-ink);
     }
@@ -183,22 +196,29 @@
     padding: 0.85rem 1.5rem;
     /* 44 px: mínimo cómodo para el pulgar */
     min-height: 2.75rem;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    /* La letra de la casa, no la de ticket: un botón es una frase que se lee. */
+    font-family: var(--font-sans);
+    font-size: 0.95rem;
     font-weight: 600;
-    line-height: 1;
+    line-height: 1.1;
     cursor: pointer;
     box-shadow: 3px 4px 0 0 var(--color-ink);
     transition:
-      transform 0.2s var(--ease-blend),
-      box-shadow 0.2s var(--ease-blend),
-      background-color 0.2s var(--ease-blend),
-      color 0.2s var(--ease-blend);
+      transform 0.12s var(--ease-blend),
+      box-shadow 0.12s var(--ease-blend),
+      background-color 0.12s var(--ease-blend),
+      color 0.12s var(--ease-blend);
   }
 
-  .btn:active {
+  /* Se levanta al acercarse y se hunde del todo al pulsar, como un sello. */
+  @media (hover: hover) {
+    .btn:not(.btn-ghost):not(:disabled):hover {
+      transform: translate(-1px, -2px);
+      box-shadow: 4px 6px 0 0 var(--color-ink);
+    }
+  }
+
+  .btn:not(.btn-ghost):not(:disabled):active {
     transform: translate(3px, 4px);
     box-shadow: 0 0 0 0 var(--color-ink);
   }
@@ -224,13 +244,42 @@
     box-shadow: none;
   }
 
-  .btn-ghost:active {
-    transform: none;
+  .btn-ghost:not(:disabled):active {
+    transform: scale(0.97);
   }
 
   .btn-sm {
     padding: 0.6rem 1.05rem;
-    font-size: 0.62rem;
+    font-size: 0.85rem;
+  }
+
+  .btn-lg {
+    padding: 1rem 1.75rem;
+    min-height: 3.25rem;
+    font-size: 1.05rem;
+  }
+
+  /* ---------- píldoras que llevan a otro sitio ---------- */
+
+  .chip {
+    transition:
+      transform 0.12s var(--ease-blend),
+      background-color 0.12s var(--ease-blend),
+      border-color 0.12s var(--ease-blend),
+      color 0.12s var(--ease-blend);
+  }
+
+  @media (hover: hover) {
+    .chip:hover {
+      transform: translateY(-2px);
+      border-color: var(--color-ink);
+      background: var(--color-ink);
+      color: var(--color-paper);
+    }
+  }
+
+  .chip:active {
+    transform: scale(0.96);
   }
 
   /* ---------- stickers ---------- */
@@ -395,6 +444,194 @@
   }
 }
 
+/* ---------- animaciones de respuesta ----------
+   Todas cortas (120–360 ms) y casi todas contestan a algo que hizo la
+   persona: cambiar de página, elegir una categoría, agregar una bebida. */
+
+@keyframes blend-page {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--page-from, 0), 0, 0);
+  }
+}
+
+/* Una tarjeta que se estampa: entra hundida donde va su sombra y salta. */
+@keyframes blend-stamp {
+  from {
+    opacity: 0;
+    transform: translate(4px, 5px) scale(0.95);
+    box-shadow: 0 0 0 0 var(--color-ink);
+  }
+}
+
+@keyframes blend-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes blend-line {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+}
+
+/* El vaso llega de lado y se endereza. */
+@keyframes blend-drink {
+  from {
+    opacity: 0;
+    transform: translate3d(70px, 0, 0) rotate(9deg) scale(0.94);
+  }
+}
+
+/* Un vaso que se pone de pie sobre la barra. */
+@keyframes blend-stand {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 46px, 0) rotate(-4deg);
+  }
+}
+
+@keyframes blend-sheet {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes blend-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translate3d(0, 10px, 0);
+  }
+}
+
+@keyframes blend-drop {
+  from {
+    opacity: 0;
+    scale: 0.2;
+    translate: 0 -46px;
+  }
+}
+
+@keyframes blend-check {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes blend-progress {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@layer components {
+  .page-in[data-from] {
+    animation: blend-page 0.22s var(--ease-blend) backwards;
+  }
+  .page-in[data-from="right"] {
+    --page-from: 44px;
+  }
+  .page-in[data-from="left"] {
+    --page-from: -44px;
+  }
+
+  .stamp-grid > * {
+    animation: blend-stamp 0.2s var(--ease-pop) backwards;
+  }
+  .stamp-grid > :nth-child(2) {
+    animation-delay: 25ms;
+  }
+  .stamp-grid > :nth-child(3) {
+    animation-delay: 50ms;
+  }
+  .stamp-grid > :nth-child(4) {
+    animation-delay: 75ms;
+  }
+  .stamp-grid > :nth-child(n + 5) {
+    animation-delay: 100ms;
+  }
+
+  [data-stamp="wait"] {
+    opacity: 0;
+  }
+  [data-stamp="in"] {
+    animation: blend-stamp 0.24s var(--ease-pop) var(--stamp-delay, 0ms) backwards;
+  }
+
+  .fade-in {
+    animation: blend-fade 0.2s ease-out backwards;
+  }
+
+  /* El texto del carrusel entra por renglones, uno pisando al otro. */
+  .hero-copy > * {
+    animation: blend-line 0.28s var(--ease-blend) backwards;
+  }
+  .hero-copy > :nth-child(2) {
+    animation-delay: 35ms;
+  }
+  .hero-copy > :nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .hero-copy > :nth-child(4) {
+    animation-delay: 120ms;
+  }
+
+  .drink-in {
+    animation: blend-drink 0.36s var(--ease-pop) backwards;
+  }
+
+  .stand {
+    animation: blend-stand 0.3s var(--ease-pop) var(--stamp-delay, 0ms) backwards;
+    transform-origin: 50% 100%;
+  }
+
+  .sheet-in {
+    animation: blend-sheet 0.24s var(--ease-blend) backwards;
+  }
+
+  .pop-in {
+    animation: blend-pop 0.18s var(--ease-blend) backwards;
+    transform-origin: 100% 100%;
+  }
+
+  @media (min-width: 640px) {
+    .sheet-in {
+      animation-name: blend-pop;
+      animation-duration: 0.18s;
+    }
+  }
+
+  .swap-in {
+    animation: blend-line 0.18s var(--ease-blend) backwards;
+  }
+
+  .ink-drop {
+    animation: blend-drop 0.28s var(--ease-pop) backwards;
+  }
+
+  .check-draw {
+    stroke-dasharray: 1;
+    animation: blend-check 0.18s ease-out backwards;
+  }
+
+  .slide-progress {
+    animation: blend-progress linear backwards;
+  }
+
+  /* La gota que vuela al carrito (ver `lib/fly.ts`). */
+  .cart-drop {
+    position: fixed;
+    z-index: 96;
+    width: 30px;
+    height: 30px;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+}
+
 @layer components {
   .cup-fill {
     animation: blend-fill 2.8s var(--ease-blend) infinite;
@@ -423,7 +660,7 @@
   }
 
   .rise {
-    animation: blend-rise 0.75s var(--ease-blend) both;
+    animation: blend-rise 0.3s var(--ease-blend) both;
   }
 
   .bob {
@@ -614,7 +851,19 @@
   .rise,
   .bob,
   .cup-wave,
-  .cup-bubble {
+  .cup-bubble,
+  .page-in,
+  .stamp-grid > *,
+  .fade-in,
+  .hero-copy > *,
+  .drink-in,
+  .stand,
+  .sheet-in,
+  .pop-in,
+  .swap-in,
+  .ink-drop,
+  .check-draw,
+  .slide-progress {
     animation: none !important;
   }
   /* El vaso se queda a media altura: se lee "en marcha" sin moverse. */

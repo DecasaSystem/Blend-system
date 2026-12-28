@@ -6,7 +6,7 @@ import { getKioskSession } from "@/lib/kiosk";
 import { kioskConfigured } from "@/lib/kiosk";
 import { paymentsEnabled } from "@/lib/payments";
 import { resolveOrderReturn } from "@/lib/settle-payment";
-import { loadSiteContent } from "@/actions/content";
+import { publishedSite } from "@/lib/site-data";
 
 /**
  * Pantalla de autopedido del mostrador.
@@ -51,7 +51,7 @@ export default async function QuioscoPage({
    */
   if (pedido && !sesion) redirect(`/checkout/listo?pedido=${encodeURIComponent(pedido)}`);
 
-  const site = await loadSiteContent();
+  const site = await publishedSite();
 
   if (!sesion) {
     return <KioskLock stores={site.stores} activo={await kioskConfigured()} />;

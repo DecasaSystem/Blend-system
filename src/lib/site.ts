@@ -68,6 +68,9 @@ export type SiteContent = {
   kiosk: KioskConfig;
 };
 
+/** Etiqueta de la caché del contenido publicado (ver `site-data.ts`). */
+export const SITE_TAG = "site-content";
+
 /** Copia profunda de los valores de fábrica: nadie debe mutarlos. */
 export function defaultSite(): SiteContent {
   return structuredClone({

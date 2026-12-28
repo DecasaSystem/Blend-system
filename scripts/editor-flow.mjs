@@ -83,9 +83,10 @@ try {
 
   // --- La tienda lo sirve desde el servidor, no desde el navegador ---
   const shop = await ctx.newPage();
-  const html = await (await shop.goto(URL, { waitUntil: "domcontentloaded" })).text();
+  const portada = await (await shop.goto(URL, { waitUntil: "domcontentloaded" })).text();
+  check("el carrusel usa el texto nuevo", portada.includes("RETUMBA"));
+  const html = await (await shop.goto(`${URL}/menu`, { waitUntil: "domcontentloaded" })).text();
   check("el HTML del servidor ya trae el cambio", html.includes("Mango Insistente"));
-  check("el carrusel usa el texto nuevo", html.includes("RETUMBA"));
 
   await shop.waitForTimeout(800);
   const card = shop.locator("#menu article").filter({ hasText: "Mango Insistente" }).first();

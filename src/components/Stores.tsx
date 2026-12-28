@@ -1,36 +1,33 @@
 ﻿"use client";
 
 import { useState } from "react";
-import SectionHead from "./SectionHead";
 import StoreMap from "./StoreMap";
 import { useSite } from "./SiteProvider";
 
 export default function Stores() {
-  const { brand, stores, sections } = useSite();
+  const { brand, stores } = useSite();
   const [activeId, setActiveId] = useState(stores[0]?.id ?? "");
   const active = stores.find((s) => s.id === activeId) ?? stores[0];
 
   if (!active) return null;
 
   return (
-    <section id="tiendas" className="scroll-mt-[-4.5rem] lg:scroll-mt-[-6.5rem] relative bg-paper py-20 lg:py-28">
+    <section id="tiendas" className="relative bg-paper py-8 lg:py-12">
       <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-10">
-        <SectionHead copy={sections.stores} tone="#7B3FF2" />
-
-        <div className="mt-12 grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
+        <div className="grid gap-5 lg:grid-cols-[1.25fr_0.75fr]">
           {/* Mapa. min-w-0: sin esto el riel de sucursales estira la columna. */}
-          <div className="card-ink min-w-0 overflow-hidden p-0 hover:translate-x-0 hover:translate-y-0 hover:shadow-[4px_5px_0_0_var(--color-ink)]">
+          <div className="card-ink card-still min-w-0 overflow-hidden p-0">
             {/* Más alto en móvil: los pines se apiñan y la atribución ocupa dos líneas */}
-            <div className="relative aspect-square w-full sm:aspect-[16/10]">
+            <div className="relative aspect-square w-full sm:aspect-[16/10] lg:aspect-auto lg:h-full lg:min-h-[34rem]">
               <StoreMap stores={stores} activeId={activeId} onSelect={setActiveId} />
             </div>
           </div>
 
           {/* Detalle + lista */}
           <div className="flex min-w-0 flex-col gap-4">
-            <div className="card-ink p-6 hover:translate-x-0 hover:translate-y-0 hover:shadow-[4px_5px_0_0_var(--color-ink)]">
+            <div className="card-ink card-still p-6">
               <p className="u-mono text-ink/40">Seleccionada</p>
-              <h3 className="u-display mt-1 text-4xl">{active.name}</h3>
+              <h2 key={active.id} className="swap-in u-display mt-1 text-4xl">{active.name}</h2>
               <p className="mt-2 leading-relaxed text-ink/65">{active.address}</p>
 
               <dl className="u-mono mt-5 grid grid-cols-2 gap-3 border-t-[1.5px] border-ink/10 pt-5">
@@ -75,7 +72,7 @@ export default function Stores() {
                   type="button"
                   onClick={() => setActiveId(s.id)}
                   aria-pressed={s.id === activeId}
-                  className={`u-mono min-w-[140px] rounded-2xl border-[1.5px] px-3.5 py-3 text-left transition-colors ${
+                  className={`u-mono min-w-[140px] rounded-2xl border-[1.5px] px-3.5 py-3 text-left transition-colors duration-150 ${
                     s.id === activeId
                       ? "border-ink bg-ink text-paper"
                       : "border-ink/20 bg-white text-ink/65 hover:border-ink"

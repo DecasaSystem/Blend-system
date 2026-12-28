@@ -16,7 +16,13 @@ const DEVICES = [
   { name: "escritorio-1440", width: 1440, height: 900, dsf: 1, mobile: false },
 ];
 
-const SECTIONS = ["top", "del-dia", "menu", "constructor", "tiendas", "contacto"];
+/** Cada página con las secciones que se capturan aparte. */
+const PAGES = [
+  { path: "/", name: "inicio", sections: ["top", "del-dia", "menu", "constructor"] },
+  { path: "/menu", name: "menu", sections: ["menu"] },
+  { path: "/tiendas", name: "tiendas", sections: ["tiendas"] },
+  { path: "/contacto", name: "contacto", sections: ["contacto"] },
+];
 
 mkdirSync(OUT, { recursive: true });
 
@@ -37,61 +43,64 @@ for (const d of DEVICES) {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 
-  await page.goto(URL, { waitUntil: "networkidle" });
-  await page.waitForTimeout(600);
+  for (const p of PAGES) {
+    errors.length = 0;
+    await page.goto(URL + p.path, { waitUntil: "networkidle" });
+    await page.waitForTimeout(600);
 
-  // Desbordamiento horizontal
-  const overflow = await page.evaluate(() => {
-    const docW = document.documentElement.clientWidth;
-    const wide = [];
-    for (const el of document.querySelectorAll("body *")) {
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && (r.right > docW + 1 || r.left < -1)) {
-        const cs = getComputedStyle(el);
-        if (cs.position === "fixed" || cs.position === "absolute") continue;
-        wide.push(
-          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} → ${Math.round(r.left)}..${Math.round(r.right)} (doc ${docW})`,
-        );
-      }
-    }
-    return {
-      scrollW: document.documentElement.scrollWidth,
-      clientW: docW,
-      offenders: wide.slice(0, 8),
-    };
-  });
-
-  // Objetivos táctiles pequeños
-  const small = d.mobile
-    ? await page.evaluate(() => {
-        const bad = [];
-        for (const el of document.querySelectorAll("button, a, [role=button], input, select")) {
-          const r = el.getBoundingClientRect();
-          if (r.width === 0 || r.height === 0) continue;
-          if (r.height < 40 || r.width < 24) {
-            bad.push(
-              `${el.tagName.toLowerCase()} "${(el.textContent || "").trim().slice(0, 26)}" ${Math.round(r.width)}x${Math.round(r.height)}`,
-            );
-          }
+    // Desbordamiento horizontal
+    const overflow = await page.evaluate(() => {
+      const docW = document.documentElement.clientWidth;
+      const wide = [];
+      for (const el of document.querySelectorAll("body *")) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && (r.right > docW + 1 || r.left < -1)) {
+          const cs = getComputedStyle(el);
+          if (cs.position === "fixed" || cs.position === "absolute") continue;
+          wide.push(
+            `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} → ${Math.round(r.left)}..${Math.round(r.right)} (doc ${docW})`,
+          );
         }
-        return bad.slice(0, 12);
-      })
-    : [];
+      }
+      return {
+        scrollW: document.documentElement.scrollWidth,
+        clientW: docW,
+        offenders: wide.slice(0, 8),
+      };
+    });
 
-  console.log(`\n=== ${d.name} (${d.width}px) ===`);
-  console.log(`scrollWidth ${overflow.scrollW} / clientWidth ${overflow.clientW}`);
-  if (overflow.offenders.length) console.log("DESBORDA:", overflow.offenders);
-  if (small.length) console.log("TÁCTIL <40px:", small);
-  if (errors.length) console.log("ERRORES:", errors.slice(0, 5));
+    // Objetivos táctiles pequeños
+    const small = d.mobile
+      ? await page.evaluate(() => {
+          const bad = [];
+          for (const el of document.querySelectorAll("button, a, [role=button], input, select")) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            if (r.height < 40 || r.width < 24) {
+              bad.push(
+                `${el.tagName.toLowerCase()} "${(el.textContent || "").trim().slice(0, 26)}" ${Math.round(r.width)}x${Math.round(r.height)}`,
+              );
+            }
+          }
+          return bad.slice(0, 12);
+        })
+      : [];
 
-  await page.screenshot({ path: `${OUT}/${d.name}-completa.png`, fullPage: true });
+    console.log(`\n=== ${d.name} (${d.width}px) ${p.path} ===`);
+    console.log(`scrollWidth ${overflow.scrollW} / clientWidth ${overflow.clientW}`);
+    if (overflow.offenders.length) console.log("DESBORDA:", overflow.offenders);
+    if (small.length) console.log("TÁCTIL <40px:", small);
+    if (errors.length) console.log("ERRORES:", errors.slice(0, 5));
 
-  for (const id of SECTIONS) {
-    const el = await page.$(`#${id}`);
-    if (!el) continue;
-    await el.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: `${OUT}/${d.name}-${id}.png` });
+    await page.screenshot({ path: `${OUT}/${d.name}-${p.name}-completa.png`, fullPage: true });
+
+    for (const id of p.sections) {
+      const el = await page.$(`#${id}`);
+      if (!el) continue;
+      await el.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${OUT}/${d.name}-${p.name}-${id}.png` });
+    }
   }
 
   await ctx.close();

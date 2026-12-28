@@ -296,11 +296,11 @@ export default function ContentEditor() {
                           value={s.cta.href}
                           onChange={(v) => upd({ cta: { ...s.cta, href: v } })}
                           options={[
-                            { value: "#menu", label: "Menú" },
-                            { value: "#del-dia", label: "Batidos del día" },
-                            { value: "#constructor", label: "Arma tu blend" },
-                            { value: "#tiendas", label: "Tiendas" },
-                            { value: "#contacto", label: "Contacto" },
+                            { value: "#menu", label: "Página del menú" },
+                            { value: "#del-dia", label: "Batidos del día (portada)" },
+                            { value: "#constructor", label: "Arma tu blend (portada)" },
+                            { value: "#tiendas", label: "Página de tiendas" },
+                            { value: "#contacto", label: "Página de contacto" },
                           ]}
                         />
                       </Row>

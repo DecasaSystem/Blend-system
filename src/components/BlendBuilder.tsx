@@ -6,6 +6,7 @@ import InkField from "./InkField";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
 import { useCollapsed } from "./useCollapsed";
+import { flyToCart } from "@/lib/fly";
 import {
   builderOptions,
   builderPrice,
@@ -149,7 +150,7 @@ export default function BlendBuilder() {
     .join(" · ");
 
   return (
-    <section id="constructor" className="scroll-mt-[-4.5rem] lg:scroll-mt-[-6.5rem] relative overflow-hidden bg-ink py-20 text-paper lg:py-28">
+    <section id="constructor" className="relative scroll-mt-[-2.5rem] overflow-clip bg-ink py-16 text-paper lg:py-24">
       <InkField
         tone="dark"
         blobs={[
@@ -163,16 +164,17 @@ export default function BlendBuilder() {
         <SectionHead copy={sections.builder} tone={color} invert />
 
         <div className="mt-12 grid gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-14">
-          {/* Vista previa. En móvil va primero y compacta. */}
-          <div className="order-1">
+          {/* Vista previa. En móvil va primero y compacta; en PC se queda a la
+              vista mientras se baja por las opciones. */}
+          <div className="order-1 lg:sticky lg:top-24 lg:self-start">
             <div className="relative rounded-[30px] border-[1.5px] border-paper/20 bg-paper/[0.04] p-6 backdrop-blur-sm">
               <div className="relative mx-auto grid h-44 w-44 place-items-center sm:h-72 sm:w-72">
                 <span
-                  className="absolute inset-0 rounded-full transition-colors duration-700"
+                  className="absolute inset-0 rounded-full transition-colors duration-300"
                   style={{ background: color, filter: "blur(28px)", opacity: 0.55 }}
                 />
                 <span
-                  className="relative h-32 w-32 rounded-full border-[1.5px] border-paper/40 transition-colors duration-700 sm:h-52 sm:w-52"
+                  className="relative h-32 w-32 rounded-full border-[1.5px] border-paper/40 transition-colors duration-300 sm:h-52 sm:w-52"
                   style={{ background: color }}
                 />
                 {inks.map((c, i) => {
@@ -182,17 +184,21 @@ export default function BlendBuilder() {
                   const x = Math.round(Math.cos(angle) * 30);
                   const y = Math.round(Math.sin(angle) * 30);
                   return (
+                    // La clave es el ingrediente: al elegir uno, sólo cae su gota.
                     <span
-                      key={i}
-                      className="drift absolute h-20 w-20 rounded-full sm:h-32 sm:w-32"
+                      key={picked[i]}
+                      className="ink-drop absolute h-20 w-20 rounded-full transition-transform duration-300 sm:h-32 sm:w-32"
                       style={{
-                        background: c,
                         mixBlendMode: "screen",
                         opacity: 0.5,
                         transform: `translate(${x}px, ${y}px)`,
-                        animationDelay: `${i * -5}s`,
                       }}
-                    />
+                    >
+                      <span
+                        className="drift block h-full w-full rounded-full"
+                        style={{ background: c, animationDelay: `${i * -5}s` }}
+                      />
+                    </span>
                   );
                 })}
               </div>
@@ -244,7 +250,7 @@ export default function BlendBuilder() {
                       role="radio"
                       aria-checked={on}
                       onClick={() => setSizeId(s.id)}
-                      className={`rounded-2xl border-[1.5px] px-3 py-3 text-left transition-colors ${
+                      className={`rounded-2xl border-[1.5px] px-3 py-3 text-left transition-colors duration-150 ${
                         on
                           ? "border-paper bg-paper text-ink"
                           : "border-paper/25 text-paper/80 hover:border-paper"
@@ -278,7 +284,7 @@ export default function BlendBuilder() {
                   type="button"
                   onClick={() => setBaseName(b.name)}
                   aria-pressed={base.name === b.name}
-                  className={`rounded-2xl border-[1.5px] px-3 py-3 text-left text-[0.8rem] leading-tight transition-colors ${
+                  className={`rounded-2xl border-[1.5px] px-3 py-3 text-left text-[0.8rem] leading-tight transition-colors duration-150 ${
                     base.name === b.name
                       ? "border-paper bg-paper text-ink"
                       : "border-paper/25 text-paper/75 hover:border-paper"
@@ -298,7 +304,7 @@ export default function BlendBuilder() {
               {/* El color vive aquí también: al elegir, la preview puede quedar fuera de pantalla */}
               <p className="u-mono flex items-center gap-2 text-paper/50">
                 <span
-                  className="inline-block h-3 w-3 rounded-full border border-paper/40 transition-colors duration-500"
+                  className="inline-block h-3 w-3 rounded-full border border-paper/40 transition-colors duration-200"
                   style={{ background: color }}
                 />
                 {picked.length} de {MAX}
@@ -316,7 +322,7 @@ export default function BlendBuilder() {
                     onClick={() => toggle(ing.name)}
                     aria-pressed={on}
                     disabled={full}
-                    className={`flex items-center gap-2 rounded-full border-[1.5px] px-3.5 py-2.5 text-[0.85rem] transition-all ${
+                    className={`flex items-center gap-2 rounded-full border-[1.5px] px-3.5 py-2.5 text-[0.85rem] transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
                       on
                         ? "border-paper bg-paper text-ink"
                         : full
@@ -365,7 +371,7 @@ export default function BlendBuilder() {
                         type="button"
                         onClick={() => toggleExtra(t.name)}
                         aria-pressed={on}
-                        className={`rounded-full border-[1.5px] px-3.5 py-2.5 text-[0.85rem] transition-all ${
+                        className={`rounded-full border-[1.5px] px-3.5 py-2.5 text-[0.85rem] transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
                           on
                             ? "border-paper bg-paper text-ink"
                             : "border-paper/25 text-paper/80 hover:border-paper"
@@ -398,7 +404,8 @@ export default function BlendBuilder() {
               <button
                 type="button"
                 disabled={picked.length === 0 || !size}
-                onClick={() =>
+                onClick={(e) => {
+                  flyToCart(e.currentTarget, color);
                   add({
                     productId: "custom",
                     keySuffix: `${size?.id ?? ""}-${base.name}-${picked.join("+")}`,
@@ -407,12 +414,12 @@ export default function BlendBuilder() {
                     basePrice,
                     options,
                     custom: [base.name, ...picked],
-                  })
-                }
-                className="btn btn-mango flex-1 sm:flex-none disabled:cursor-not-allowed disabled:opacity-40"
+                  });
+                }}
+                className="btn btn-mango btn-lg flex-1 whitespace-nowrap sm:flex-none disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span
-                  className="h-3.5 w-3.5 rounded-full border border-white/60 transition-colors duration-500"
+                  className="h-3.5 w-3.5 rounded-full border border-white/60 transition-colors duration-200"
                   style={{ background: color }}
                   aria-hidden="true"
                 />
@@ -421,7 +428,7 @@ export default function BlendBuilder() {
               <button
                 type="button"
                 onClick={reset}
-                className="btn btn-ghost border-paper/30 text-paper/80 hover:bg-paper/10"
+                className="btn btn-ghost flex-1 whitespace-nowrap border-paper/30 text-paper/80 hover:bg-paper/10 sm:flex-none"
               >
                 Empezar de nuevo
               </button>

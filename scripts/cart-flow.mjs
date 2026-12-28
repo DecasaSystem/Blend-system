@@ -27,7 +27,7 @@ const check = (name, ok, extra = "") => {
   if (!ok) failures++;
 };
 
-await page.goto(URL, { waitUntil: "networkidle" });
+await page.goto(`${URL}/menu`, { waitUntil: "networkidle" });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: "networkidle" });
 
@@ -73,9 +73,9 @@ await page.waitForTimeout(400);
 const sheet = page.getByRole("dialog").first();
 await sheet.getByRole("button", { name: /^Grande/ }).click();
 await sheet.getByRole("button", { name: /Cacao nibs/ }).click();
-const addLabel = await sheet.getByRole("button", { name: /^Agregar ·/ }).innerText();
+const addLabel = await sheet.getByRole("button", { name: /^Agregar\s*\$/ }).innerText();
 check("precio con tamaño y topping", /26\.400/.test(addLabel.replace(/\s/g, " ")), addLabel);
-await sheet.getByRole("button", { name: /^Agregar ·/ }).click();
+await sheet.getByRole("button", { name: /^Agregar\s*\$/ }).click();
 await page.waitForTimeout(500);
 
 // 4. Carrito: dos líneas distintas
@@ -126,7 +126,7 @@ check("la hoja abre en modo edición", isEditing);
 check("conserva las opciones guardadas", grandePressed === "true", `aria-pressed=${grandePressed}`);
 
 await editSheet.getByRole("button", { name: /^Chico/ }).click();
-await editSheet.getByRole("button", { name: /^Guardar ·/ }).click();
+await editSheet.getByRole("button", { name: /^Guardar\s*\$/ }).click();
 await page.waitForTimeout(500);
 
 // 8. Persistencia

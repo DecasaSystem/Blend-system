@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import SectionHead from "./SectionHead";
-import VesselArt from "./VesselArt";
+import { useSearchParams } from "next/navigation";
+import ProductCard from "./ProductCard";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
-import { defaultOptions, firstSizeId, fromPrice, money, priceOf, sizesFor } from "@/lib/cart";
+import { fromPrice } from "@/lib/cart";
 import type { Product } from "@/lib/content";
+import { recommendedProducts } from "@/lib/recommended";
+import { categoryHref } from "@/lib/routes";
 import { buildIndex, completions, searchMenu, suggestions } from "@/lib/search";
 
 /**
@@ -15,11 +17,19 @@ import { buildIndex, completions, searchMenu, suggestions } from "@/lib/search";
  */
 const PAGE_SIZE = 12;
 
+/** Alto de la barra de navegación, que es fija (4.25rem). */
+const NAV_HEIGHT = 68;
+
 export default function MenuSection() {
-  const [cat, setCatState] = useState("todo");
   const [page, setPage] = useState(1);
   const site = useSite();
-  const { sections, categories, products, dailyIds } = site;
+  const { categories, products, dailyIds } = site;
+  /*
+   * La categoría vive en la dirección (`/menu?cat=matcha`): se puede enlazar
+   * desde la portada o el pie, compartir, y sigue ahí al recargar.
+   */
+  const wanted = useSearchParams().get("cat");
+  const cat = categories.some((c) => c.id === wanted) ? (wanted as string) : "todo";
   /** Marca fija justo antes de los filtros: a dónde se vuelve al cambiar de página. */
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -37,19 +47,12 @@ export default function MenuSection() {
   const ideas = useMemo(() => suggestions(index), [index]);
   const completes = useMemo(() => completions(index, query), [index, query]);
 
-  /*
-   * Recomendados: lo que el equipo marcó como «Más pedido», luego lo nuevo y
-   * lo del día. Salen al abrir el buscador vacío y cuando una búsqueda no
-   * encuentra nada, para que nunca quede una pantalla en blanco.
-   */
-  const recommended = useMemo(() => {
-    const rank = (p: Product) =>
-      p.badge === "Más pedido" ? 0 : p.badge === "Nuevo" ? 1 : dailyIds.includes(p.id) ? 2 : 3;
-    return products
-      .filter((p) => !p.soldOut && rank(p) < 3)
-      .sort((x, y) => rank(x) - rank(y))
-      .slice(0, 4);
-  }, [products, dailyIds]);
+  // Recomendados: salen al abrir el buscador vacío y cuando una búsqueda no encuentra nada,
+  // para que nunca quede una pantalla en blanco.
+  const recommended = useMemo(
+    () => recommendedProducts(products, dailyIds).slice(0, 4),
+    [products, dailyIds],
+  );
 
   const all = searching
     ? result.products
@@ -62,10 +65,21 @@ export default function MenuSection() {
   const current = Math.min(page, pages);
   const list = all.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
-  const setCat = (id: string) => {
-    setCatState(id);
+  // También cuando la categoría cambia por un enlace (el pie de página), no
+  // sólo por las píldoras: por eso se mira la dirección y no el clic.
+  const [shownCat, setShownCat] = useState(cat);
+  if (shownCat !== cat) {
+    setShownCat(cat);
     setQuery("");
     setPage(1);
+  }
+
+  const setCat = (id: string) => {
+    setQuery("");
+    setPage(1);
+    // Sin pasar por el servidor: Next recoge el cambio en `useSearchParams`.
+    window.history.replaceState(null, "", id === "todo" ? "/menu" : categoryHref(id));
+    toTop();
   };
 
   const search = (text: string) => {
@@ -73,15 +87,20 @@ export default function MenuSection() {
     setPage(1);
   };
 
-  const goTo = (n: number) => {
-    setPage(n);
+  /**
+   * Al principio de la lista, si ya se pasó de largo. De golpe y no suave: las
+   * tarjetas nuevas ya entran animadas y ver pasar toda la lista sólo demora.
+   */
+  const toTop = () => {
     const el = topRef.current;
     if (!el) return;
-    // Bajo la barra de navegación, que es fija (4.25rem en móvil, algo más en PC).
-    const nav = window.matchMedia("(min-width: 1024px)").matches ? 96 : 76;
-    const top = el.getBoundingClientRect().top + window.scrollY - nav;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+    const top = el.getBoundingClientRect().top + window.scrollY - NAV_HEIGHT;
+    if (window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
+  };
+
+  const goTo = (n: number) => {
+    setPage(n);
+    toTop();
   };
 
   const trimmed = deferred.trim();
@@ -94,13 +113,12 @@ export default function MenuSection() {
         : `${result.products.length} ${result.products.length === 1 ? "resultado" : "resultados"} para «${trimmed}»`;
 
   return (
-    <section id="menu" className="scroll-mt-[-4.5rem] lg:scroll-mt-[-6.5rem] relative bg-paper py-20 lg:py-28">
+    <section id="menu" className="relative bg-paper pb-20 pt-6 lg:pb-28 lg:pt-8">
       <div className="mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-10">
-        <SectionHead copy={sections.menu} tone="#8FD14F" />
-
         <div ref={topRef} aria-hidden="true" />
-        {/* Buscador y filtros. Pegajosos bajo la barra en móvil: la lista es larga. */}
-        <div className="sticky top-[4.25rem] z-30 -mx-4 mt-10 border-b-[1.5px] border-ink/10 bg-paper/95 px-4 py-2 backdrop-blur lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
+        {/* Buscador y filtros, pegados bajo la barra: la lista es larga y
+            cambiar de categoría no debe costar volver arriba. */}
+        <div className="sticky top-[4.25rem] z-30 -mx-4 border-b-[1.5px] border-ink/10 bg-paper/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-4 lg:px-10 lg:py-3">
           <SearchBox
             value={query}
             onChange={search}
@@ -110,10 +128,10 @@ export default function MenuSection() {
             recommended={recommended}
             open={focused && !query.trim()}
           />
-          <div className="mt-2 lg:mt-4">
+          <div className="mt-2 min-w-0 lg:mt-0.5">
             <CategoryRail activeKey={searching ? "buscar" : cat}>
               <FilterPill active={!searching && cat === "todo"} onClick={() => setCat("todo")}>
-                Todo <span className="opacity-45">{products.length}</span>
+                Todo <span className="opacity-50">{products.length}</span>
               </FilterPill>
               {categories.map((c) => {
                 const n = products.filter((p) => p.category === c.id).length;
@@ -123,7 +141,8 @@ export default function MenuSection() {
                     active={!searching && cat === c.id}
                     onClick={() => setCat(c.id)}
                   >
-                    {c.name} <span className="opacity-45">{n}</span>
+                    <span className="inline-block first-letter:uppercase">{c.name}</span>{" "}
+                    <span className="opacity-50">{n}</span>
                   </FilterPill>
                 );
               })}
@@ -174,9 +193,14 @@ export default function MenuSection() {
             + agregar, ~250 px) no cabía: el precio se montaba sobre «Editar». */}
         {/* Dos columnas desde 360 px; por debajo (iPhone SE, Galaxy pequeños)
             una tarjeta de 136 px no deja sitio ni al precio ni a la foto. */}
-        <div className="mt-8 grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
-          {list.map((p) => (
-            <ProductCard key={p.id} p={p} />
+        {/* La clave hace que las tarjetas entren de nuevo al cambiar de
+            categoría o de página, pero no con cada letra que se busca. */}
+        <div
+          key={searching ? "buscar" : `${cat}-${current}`}
+          className="stamp-grid mt-6 grid grid-cols-1 gap-4 min-[360px]:grid-cols-2 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4"
+        >
+          {list.map((p, i) => (
+            <ProductCard key={p.id} p={p} eager={i < 4} />
           ))}
         </div>
 
@@ -260,7 +284,7 @@ function SearchBox({
             // Enter cierra el teclado del teléfono: los resultados ya están.
             if (e.key === "Enter") input.current?.blur();
           }}
-          placeholder="Busca: mango, sin azúcar, café, tropical…"
+          placeholder="Busca mango, matcha, tropical…"
           className="min-w-0 flex-1 bg-transparent py-3 text-base text-ink outline-none placeholder:text-ink/40 [&::-webkit-search-cancel-button]:hidden"
         />
         {value ? (
@@ -347,138 +371,6 @@ function IdeaChip({ onClick, children }: { onClick: () => void; children: React.
     >
       {children}
     </button>
-  );
-}
-
-/** Una bebida del menú. La usan la rejilla, los resultados y las recomendaciones. */
-function ProductCard({ p }: { p: Product }) {
-  const { add, openSheet } = useCart();
-  const site = useSite();
-  const { builderBases } = site;
-  return (
-    <article
-      // `@container`: el botón «Editar» decide si se muestra según el
-      // ancho real de la carta, no el de la pantalla.
-      className={`card-ink group @container flex flex-col p-4 sm:p-5 ${p.soldOut ? "opacity-60" : ""}`}
-    >
-      {/* Altura fija aunque no haya etiqueta: si no, la foto de esa
-          tarjeta sube y la fila queda desalineada. */}
-      <div className="flex min-h-7 items-start justify-between gap-2">
-        {p.soldOut ? (
-          <span className="sticker" style={{ background: "#EFE4FF" }}>
-            Agotado
-          </span>
-        ) : p.badge ? (
-          <span
-            className="sticker"
-            style={{ background: p.badge === "Nuevo" ? "#8FD14F" : "#FFD166" }}
-          >
-            {p.badge}
-          </span>
-        ) : null}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => openSheet(p)}
-        disabled={p.soldOut}
-        className="relative mx-auto my-1 w-[72%] max-w-[170px] transition-transform duration-500 group-hover:-rotate-2 group-hover:scale-105 disabled:cursor-not-allowed"
-        style={{ filter: "drop-shadow(3px 5px 0 rgba(27,11,46,0.09))" }}
-        aria-label={`Personalizar ${p.name}`}
-      >
-        <VesselArt
-          uid={`menu-${p.id}`}
-          vessel={p.vessel}
-          color={p.color}
-          ingredients={p.ingredients}
-          media={p.media}
-          mediaScale={p.mediaScale}
-          className="h-auto w-full"
-          alt={p.name}
-        />
-      </button>
-
-      {/* En móvil no hay botón "Editar": el nombre y la ilustración abren la hoja. */}
-      <button
-        type="button"
-        onClick={() => openSheet(p)}
-        disabled={p.soldOut}
-        className="text-left disabled:cursor-not-allowed"
-      >
-        <h3 className="u-display text-[1.35rem] leading-none sm:text-[1.75rem] lg:text-3xl">
-          {p.name}
-        </h3>
-        <p className="mt-2 line-clamp-3 text-[0.8rem] leading-snug text-ink/60 sm:line-clamp-2 sm:text-[0.9rem]">
-          {p.tagline}
-        </p>
-      </button>
-
-      <div className="mt-3 flex gap-1.5">
-        {/* Por posición: hay bebidas con ingredientes sin nombre o repetidos. */}
-        {p.ingredients.map((ing, i) => (
-          <span
-            key={i}
-            title={ing.name}
-            className="h-3 w-3 rounded-full border border-ink/25"
-            style={{ background: ing.color }}
-          />
-        ))}
-      </div>
-
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-4 @[14rem]:gap-2 sm:pt-5">
-        {/* El menú anuncia el vaso más barato; el resto se ve al elegir.
-            «desde» va encima, en su propia línea, y el tamaño del precio
-            lo decide el ancho real de la tarjeta (`@container`): en la
-            rejilla de un teléfono mide 150–170 px y con el precio grande
-            el botón de agregar se le montaba encima. Si aun así no cabe,
-            el botón baja a su propia línea (`flex-wrap` + `ml-auto`). */}
-        <span className="u-price min-w-0 text-[0.95rem] @[14rem]:text-lg @[18rem]:text-xl">
-          {sizesFor(p, site).length > 1 ? (
-            <span className="u-mono block text-[0.55rem] leading-none text-ink/40">
-              desde
-            </span>
-          ) : null}
-          {money(fromPrice(p, site))}
-        </span>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          {/* Sólo si la carta tiene ≥ 16rem de contenido, que es lo que
-              cabe junto al precio. En móvil y en cartas estrechas el
-              nombre y la ilustración ya abren la hoja. */}
-          <button
-            type="button"
-            onClick={() => openSheet(p)}
-            disabled={p.soldOut}
-            className="u-mono hidden min-h-11 items-center rounded-full border-[1.5px] border-ink/20 px-3 text-ink/60 transition-colors hover:border-ink hover:text-ink disabled:opacity-40 @[16rem]:inline-flex"
-          >
-            Editar
-          </button>
-          <button
-            type="button"
-            disabled={p.soldOut}
-            onClick={() =>
-              add({
-                productId: p.id,
-                name: p.name,
-                color: p.color,
-                basePrice: priceOf(p, firstSizeId(p, site), site),
-                options: defaultOptions(builderBases[0]?.name ?? "", firstSizeId(p, site)),
-              })
-            }
-            className="grid h-10 w-10 place-items-center rounded-full border-[1.5px] border-ink bg-mango text-white transition-transform active:scale-95 disabled:bg-ink/20 disabled:text-ink/40 @[14rem]:h-11 @[14rem]:w-11"
-            aria-label={`Agregar ${p.name} al pedido`}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                d="M8 1v14M1 8h14"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-      </div>
-    </article>
   );
 }
 
@@ -793,7 +685,7 @@ function FilterPill({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`u-mono flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-4 transition-colors ${
+      className={`flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] px-4 text-[0.95rem] font-medium transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
         active
           ? "border-ink bg-ink text-paper"
           : "border-ink/20 bg-white text-ink/70 hover:border-ink hover:text-ink"

@@ -9,8 +9,11 @@ import { useState } from "react";
  * siempre la chispa sobre naranja, y la foto se pone encima sólo cuando ya
  * cargó: así nunca se ve un hueco ni el icono de imagen rota, y si el
  * archivo no existe queda la chispa. Cambiar la cara es cambiar el archivo.
+ *
+ * `next.config.ts` mira al compilar si el archivo está: sin él, cada visita
+ * pedía una imagen que no existe.
  */
-export const ASSISTANT_FACE = "/asistente.png";
+const ASSISTANT_FACE = process.env.NEXT_PUBLIC_ASSISTANT_FACE;
 
 export default function AssistantFace({
   size = 36,
@@ -27,7 +30,7 @@ export default function AssistantFace({
       aria-hidden="true"
     >
       <span style={{ fontSize: size * 0.5, lineHeight: 1 }}>✦</span>
-      {state !== "sin" ? (
+      {ASSISTANT_FACE && state !== "sin" ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={ASSISTANT_FACE}

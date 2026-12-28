@@ -1,19 +1,28 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link, { useLinkStatus } from "next/link";
+import { usePathname } from "next/navigation";
 import Logo from "./Logo";
 import { useCart } from "./CartProvider";
 
 const LINKS = [
-  { href: "#del-dia", label: "Del día" },
-  { href: "#menu", label: "Menú" },
-  { href: "#constructor", label: "Arma tu blend" },
-  { href: "#tiendas", label: "Tiendas" },
-  { href: "#contacto", label: "Contacto" },
+  { href: "/menu", label: "Menú" },
+  { href: "/#del-dia", label: "Del día" },
+  { href: "/#constructor", label: "Arma tu blend" },
+  { href: "/tiendas", label: "Tiendas" },
+  { href: "/contacto", label: "Contacto" },
 ];
+
+/** Sólo las páginas se marcan como actuales; las anclas de la portada no. */
+const isPage = (href: string) => !href.includes("#");
+
+// En el servidor no hay nada que medir y React avisa si se usa el de layout.
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
   const { count, setOpen } = useCart();
+  const pathname = usePathname();
   const [sheet, setSheet] = useState(false);
   const [stuck, setStuck] = useState(false);
 
@@ -25,49 +34,60 @@ export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = sheet ? "hidden" : "";
+    if (!sheet) return;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = "";
+      document.removeEventListener("keydown", onKey);
     };
   }, [sheet]);
+
+  // La barra ya no se desmonta al cambiar de página: la hoja se cierra aquí.
+  useEffect(() => setSheet(false), [pathname]);
 
   return (
     <>
       <header
-        className={`sticky top-0 z-50 transition-all duration-300 ${
-          stuck
-            ? "border-b-[1.5px] border-ink bg-paper/92 backdrop-blur-md"
-            : "border-b-[1.5px] border-transparent"
+        className={`sticky top-0 z-50 border-b-[1.5px] transition-colors duration-150 ${
+          stuck || pathname !== "/"
+            ? "border-ink bg-paper/92 backdrop-blur-md"
+            : "border-transparent"
         }`}
       >
-        <nav className="mx-auto flex max-w-[1400px] items-center gap-4 px-4 py-3 sm:px-6 lg:px-10">
-          <a href="#top" className="flex min-h-11 items-center gap-2.5" aria-label="BLEND, inicio">
-            <Logo size={32} />
+        <nav
+          aria-label="Principal"
+          className="mx-auto flex h-[4.15rem] max-w-[1400px] items-center gap-4 px-4 sm:px-6 lg:px-10"
+        >
+          <Link
+            href="/"
+            prefetch
+            onClick={() => {
+              // En la portada el enlace no lleva a ningún lado nuevo: sube.
+              if (pathname === "/") window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            className="group flex min-h-11 items-center gap-2.5"
+            aria-label="BLEND, inicio"
+          >
+            <span className="transition-transform duration-200 ease-[var(--ease-pop)] group-hover:-rotate-6 group-hover:scale-110">
+              <Logo size={32} />
+            </span>
             <span className="u-display text-2xl font-semibold tracking-tight">BLEND</span>
-          </a>
+          </Link>
 
-          <ul className="ml-auto hidden items-center gap-1 lg:flex">
-            {LINKS.map((l) => (
-              <li key={l.href}>
-                <a
-                  href={l.href}
-                  className="u-mono rounded-full px-3.5 py-2 text-ink/70 transition-colors hover:bg-ink hover:text-paper"
-                >
-                  {l.label}
-                </a>
-              </li>
-            ))}
-          </ul>
+          <DesktopLinks pathname={pathname} />
 
           <div className="ml-auto flex items-center gap-2 lg:ml-3">
-            <a
+            <Link
               href={signedIn ? "/cuenta" : "/cuenta/entrar"}
-              className="u-mono hidden min-h-11 items-center rounded-full border-[1.5px] border-ink/25 px-3.5 text-ink/60 transition-colors hover:border-ink hover:text-ink sm:inline-flex"
+              className="hidden min-h-11 items-center rounded-full border-[1.5px] border-ink/25 px-4 text-[0.92rem] font-medium text-ink/70 transition-colors duration-150 hover:border-ink hover:text-ink sm:inline-flex"
             >
               {signedIn ? "Mi cuenta" : "Entrar"}
-            </a>
+            </Link>
             <button
               type="button"
+              data-cart-target
               onClick={() => setOpen(true)}
               className="btn btn-sm btn-paper relative h-11 w-11 gap-2 px-0 sm:w-auto sm:px-4"
               aria-label={`Abrir carrito, ${count} ${count === 1 ? "artículo" : "artículos"}`}
@@ -89,7 +109,7 @@ export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
               </svg>
               <span className="hidden sm:inline">Carrito</span>
               <span
-                className={`grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.6rem] transition-colors ${
+                className={`grid h-5 min-w-5 place-items-center rounded-full px-1 font-mono text-[0.6rem] transition-colors duration-150 ${
                   count > 0
                     ? "absolute -right-1 -top-1 bg-mango text-white sm:static sm:right-auto sm:top-auto"
                     : "hidden sm:grid sm:bg-ink/10 sm:text-ink/50"
@@ -101,10 +121,10 @@ export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
             <button
               type="button"
               onClick={() => setSheet(true)}
-              className="grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-ink lg:hidden"
+              className="grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-ink transition-transform duration-100 active:scale-90 lg:hidden"
               aria-label="Abrir menú"
+              aria-expanded={sheet}
             >
-              <span className="sr-only">Menú</span>
               <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true">
                 <path
                   d="M0 1h18M0 6h18M0 11h12"
@@ -118,35 +138,38 @@ export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
         </nav>
       </header>
 
-      {/* Hoja de navegación en móvil */}
+      {/* Hoja de navegación en móvil. `inert` cerrada: ni foco ni lector de pantalla. */}
       <div
         className={`fixed inset-0 z-[70] lg:hidden ${sheet ? "" : "pointer-events-none"}`}
-        aria-hidden={!sheet}
+        inert={!sheet}
       >
         <button
           type="button"
-          tabIndex={sheet ? 0 : -1}
           onClick={() => setSheet(false)}
-          className={`absolute inset-0 bg-ink/45 backdrop-blur-sm transition-opacity duration-300 ${
+          className={`absolute inset-0 bg-ink/45 backdrop-blur-sm transition-opacity duration-150 ${
             sheet ? "opacity-100" : "opacity-0"
           }`}
           aria-label="Cerrar menú"
         />
-        <div
-          className={`absolute inset-x-3 top-3 rounded-[28px] border-[1.5px] border-ink bg-paper p-5 shadow-[6px_8px_0_0_var(--color-ink)] transition-all duration-300 ${
-            sheet ? "translate-y-0 opacity-100" : "-translate-y-6 opacity-0"
+        <nav
+          aria-label="Principal"
+          className={`absolute inset-x-3 top-3 origin-top-right rounded-[28px] border-[1.5px] border-ink bg-paper p-5 shadow-[6px_8px_0_0_var(--color-ink)] transition-[transform,opacity] duration-200 ease-[var(--ease-blend)] ${
+            sheet ? "scale-100 opacity-100" : "scale-90 opacity-0"
           }`}
         >
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
+            <Link
+              href="/"
+              onClick={() => setSheet(false)}
+              className="flex min-h-11 items-center gap-2.5"
+            >
               <Logo size={30} />
               <span className="u-display text-2xl">BLEND</span>
-            </div>
+            </Link>
             <button
               type="button"
-              tabIndex={sheet ? 0 : -1}
               onClick={() => setSheet(false)}
-              className="grid h-10 w-10 place-items-center rounded-full border-[1.5px] border-ink"
+              className="grid h-11 w-11 place-items-center rounded-full border-[1.5px] border-ink"
               aria-label="Cerrar menú"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -160,41 +183,111 @@ export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
             </button>
           </div>
 
-          <ul className="mt-5 grid gap-1">
-            {LINKS.map((l, i) => (
-              <li key={l.href}>
-                <a
-                  href={l.href}
-                  tabIndex={sheet ? 0 : -1}
-                  onClick={() => setSheet(false)}
-                  className="u-display flex items-baseline gap-3 rounded-2xl px-2 py-3 text-4xl transition-colors hover:bg-paper-2"
-                >
-                  <span className="u-mono text-[0.6rem] text-ink/35">0{i + 1}</span>
-                  {l.label}
-                </a>
-              </li>
-            ))}
+          <ul className="mt-4 grid gap-1">
+            {[{ href: "/", label: "Inicio" }, ...LINKS].map((l) => {
+              const here = isPage(l.href) && pathname === l.href;
+              return (
+                <li key={l.href}>
+                  <Link
+                    href={l.href}
+                    onClick={() => setSheet(false)}
+                    aria-current={here ? "page" : undefined}
+                    className={`u-display flex min-h-12 items-center rounded-2xl px-3 py-2.5 text-[2rem] transition-colors duration-100 ${
+                      here ? "bg-ink text-paper" : "active:bg-paper-2"
+                    }`}
+                  >
+                    {l.label}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
 
-          <div className="rule my-4" />
-          <a
+          <div className="rule my-3" />
+          <Link
             href={signedIn ? "/cuenta" : "/cuenta/entrar"}
-            tabIndex={sheet ? 0 : -1}
             onClick={() => setSheet(false)}
-            className="u-mono flex min-h-11 items-center justify-between text-ink/55"
+            className="flex min-h-11 items-center px-3 font-medium text-ink/75"
           >
-            {signedIn ? "Mi cuenta" : "Entrar a mi cuenta"} <span aria-hidden="true">→</span>
-          </a>
-          <a
+            {signedIn ? "Mi cuenta" : "Entrar a mi cuenta"}
+          </Link>
+          <Link
             href="/equipo"
-            tabIndex={sheet ? 0 : -1}
             onClick={() => setSheet(false)}
-            className="u-mono flex min-h-11 items-center justify-between text-ink/35"
+            className="flex min-h-11 items-center px-3 text-ink/50"
           >
-            Vista de equipo <span aria-hidden="true">→</span>
-          </a>
-        </div>
+            Vista de equipo
+          </Link>
+        </nav>
       </div>
     </>
   );
+}
+
+/**
+ * Los enlaces en PC. Una sola píldora de tinta marca la página y se desliza
+ * de un enlace a otro: se mide el enlace actual y se mueve hasta ahí.
+ */
+function DesktopLinks({ pathname }: { pathname: string }) {
+  const list = useRef<HTMLUListElement>(null);
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+
+  useIsoLayoutEffect(() => {
+    const ul = list.current;
+    if (!ul) return;
+    const measure = () => {
+      const a = ul.querySelector<HTMLElement>('[aria-current="page"]');
+      // Oculta (en el teléfono) todo mide cero.
+      setPill(a && a.offsetWidth ? { x: a.offsetLeft, w: a.offsetWidth } : null);
+    };
+    measure();
+    // La letra llega después de la primera medida y cambia los anchos.
+    const ro = new ResizeObserver(measure);
+    ro.observe(ul);
+    return () => ro.disconnect();
+  }, [pathname]);
+
+  return (
+    <ul ref={list} className="relative ml-auto hidden items-center gap-0.5 lg:flex">
+      <li
+        aria-hidden="true"
+        className="absolute inset-y-0 left-0 rounded-full bg-ink transition-[transform,width,opacity] duration-200 ease-[var(--ease-blend)]"
+        style={{
+          width: pill?.w ?? 0,
+          transform: `translateX(${pill?.x ?? 0}px)`,
+          opacity: pill ? 1 : 0,
+        }}
+      />
+      {LINKS.map((l) => {
+        const here = isPage(l.href) && pathname === l.href;
+        return (
+          <li key={l.href}>
+            <Link
+              href={l.href}
+              // Las páginas se traen enteras antes del clic: el cambio es inmediato.
+              prefetch={isPage(l.href) ? true : undefined}
+              aria-current={here ? "page" : undefined}
+              className={`relative flex min-h-10 items-center rounded-full px-4 text-[0.95rem] font-medium transition-colors duration-150 ${
+                here ? "text-paper" : "text-ink/75 hover:bg-ink/8 hover:text-ink"
+              }`}
+            >
+              {l.label}
+              <Pending />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Con la red lenta, el enlace late mientras llega la página. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <span
+      aria-hidden="true"
+      className="absolute inset-x-4 bottom-1 h-0.5 animate-pulse rounded-full bg-mango"
+    />
+  ) : null;
 }

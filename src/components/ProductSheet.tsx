@@ -97,6 +97,13 @@ export default function ProductSheet() {
       extras: o.extras.includes(name) ? o.extras.filter((n) => n !== name) : [...o.extras, name],
     }));
 
+  // Del 86 % para el vaso más pequeño al 100 % para el más grande.
+  const sizeAt = productSizes.findIndex((s) => s.id === options.size);
+  const vesselScale =
+    productSizes.length > 1 && sizeAt >= 0
+      ? 0.86 + (0.14 * sizeAt) / (productSizes.length - 1)
+      : 1;
+
   const save = () => {
     const input = {
       productId: product.id,
@@ -122,11 +129,11 @@ export default function ProductSheet() {
       <button
         type="button"
         onClick={closeSheet}
-        className="absolute inset-0 bg-ink/50 backdrop-blur-sm"
+        className="fade-in absolute inset-0 bg-ink/50 backdrop-blur-sm"
         aria-label="Cerrar"
       />
 
-      <div className="absolute inset-x-0 bottom-0 flex max-h-[92svh] flex-col rounded-t-[32px] border-t-[1.5px] border-ink bg-paper sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[90svh] sm:max-w-3xl sm:rounded-[32px] sm:border-[1.5px] sm:shadow-[8px_10px_0_0_var(--color-ink)]">
+      <div className="sheet-in absolute inset-x-0 bottom-0 flex max-h-[92svh] flex-col overflow-hidden rounded-t-[32px] border-t-[1.5px] border-ink bg-paper sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[90svh] sm:max-w-3xl sm:rounded-[32px] sm:border-[1.5px] sm:shadow-[8px_10px_0_0_var(--color-ink)]">
         <div className="flex shrink-0 items-center justify-between border-b-[1.5px] border-ink/10 px-5 py-3">
           <span className="u-mono text-ink/45">{editing ? "Editar" : "Personalizar"}</span>
           <button
@@ -146,54 +153,71 @@ export default function ProductSheet() {
           </button>
         </div>
 
-        <div className="grid gap-6 overflow-y-auto p-5 sm:grid-cols-[0.85fr_1.15fr] sm:p-7">
-          <div>
+        {/* La bebida se queda quieta y sólo se desliza lo que se elige: siempre se
+            ve qué se está armando. En PC va a la izquierda; en el teléfono,
+            arriba y compacta para dejarle sitio a las opciones. */}
+        <div className="flex min-h-0 flex-1 flex-col sm:grid sm:grid-cols-[0.85fr_1.15fr] sm:grid-rows-[minmax(0,1fr)]">
+          <div className="flex shrink-0 items-center gap-4 border-b-[1.5px] border-ink/10 px-5 py-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:justify-center sm:gap-5 sm:overflow-y-auto sm:border-b-0 sm:border-r-[1.5px] sm:p-7">
             <div
-              className="mx-auto w-[52%] max-w-[200px] sm:w-full"
+              className="stand w-[5.25rem] shrink-0 sm:mx-auto sm:w-[min(100%,15rem,32svh)]"
               style={{ filter: "drop-shadow(4px 6px 0 rgba(27,11,46,0.10))" }}
             >
-              <VesselArt
-                uid={`sheet-${product.id}`}
-                vessel={product.vessel}
-                color={product.color}
-                ingredients={product.ingredients}
-                media={product.media}
-                mediaScale={product.mediaScale}
-                width={600}
-                className="h-auto w-full"
-                alt={product.name}
-              />
+              {/* El vaso crece con el tamaño que se elige. */}
+              <div
+                className="origin-bottom transition-transform duration-200 ease-[var(--ease-pop)]"
+                style={{ transform: `scale(${vesselScale})` }}
+              >
+                <VesselArt
+                  uid={`sheet-${product.id}`}
+                  vessel={product.vessel}
+                  color={product.color}
+                  ingredients={product.ingredients}
+                  media={product.media}
+                  mediaScale={product.mediaScale}
+                  sizes="(max-width: 639px) 100px, 240px"
+                  eager
+                  preview
+                  className="h-auto w-full"
+                  alt={product.name}
+                />
+              </div>
             </div>
-            <div className="mt-4 hidden flex-wrap gap-1.5 sm:flex">
-              {product.ingredients.map((ing) => (
-                <span
-                  key={ing.name}
-                  className="u-mono flex items-center gap-1.5 rounded-full border-[1.5px] border-ink/15 px-2.5 py-1 text-ink/60"
-                >
-                  <span className="h-2 w-2 rounded-full" style={{ background: ing.color }} />
-                  {ing.name}
-                </span>
-              ))}
-            </div>
-          </div>
 
-          <div>
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="u-display text-4xl sm:text-5xl">{product.name}</h3>
+            <div className="min-w-0 flex-1 sm:flex-none">
               {offerLabel ? (
-                <span className="sticker shrink-0" style={{ background: "#8FD14F" }}>
+                <span className="sticker mb-2" style={{ background: "#8FD14F" }}>
                   {offerLabel}
                 </span>
               ) : null}
-            </div>
-            <p className="mt-2 leading-relaxed text-ink/62">{product.tagline}</p>
-            {listPrice && listPrice > basePrice ? (
-              <p className="u-mono mt-2 text-ink/45">
-                {money(basePrice)}{" "}
-                <span className="text-ink/35 line-through">{money(listPrice)}</span>
+              <h3 className="u-display text-[1.6rem] sm:text-4xl">{product.name}</h3>
+              <p className="mt-1.5 line-clamp-2 text-[0.88rem] leading-snug text-ink/65 sm:mt-2 sm:line-clamp-none sm:text-base sm:leading-relaxed">
+                {product.tagline}
               </p>
-            ) : null}
+              {listPrice && listPrice > basePrice ? (
+                <p className="u-mono mt-2 text-ink/45">
+                  {money(basePrice)}{" "}
+                  <span className="text-ink/35 line-through">{money(listPrice)}</span>
+                </p>
+              ) : null}
+              {/* Por posición: hay bebidas con ingredientes repetidos. Las que no
+                  tienen nombre no dicen nada aquí. */}
+              <div className="mt-4 hidden flex-wrap gap-1.5 sm:flex">
+                {product.ingredients.map((ing, i) =>
+                  ing.name.trim() ? (
+                    <span
+                      key={i}
+                      className="flex items-center gap-1.5 rounded-full border-[1.5px] border-ink/15 px-2.5 py-1 text-[0.8rem] text-ink/70"
+                    >
+                      <span className="h-2 w-2 rounded-full" style={{ background: ing.color }} />
+                      {ing.name}
+                    </span>
+                  ) : null,
+                )}
+              </div>
+            </div>
+          </div>
 
+          <div className="min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-7">
             {/* Con un solo tamaño no hay nada que elegir (crispetas, combos…). */}
             {productSizes.length > 1 ? (
               <Field label="Tamaño">
@@ -331,7 +355,7 @@ export default function ProductSheet() {
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="mt-6">
+    <div className="mt-6 first:mt-0">
       <p className="u-mono mb-2.5 text-ink/45">{label}</p>
       {children}
     </div>

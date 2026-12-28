@@ -1,16 +1,34 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import InkField from "./InkField";
 import VesselArt from "./VesselArt";
 import { useSite } from "./SiteProvider";
-import { isVideoUrl, mediaSrcSet, mediaUrl } from "@/lib/media";
-import { artScaleOf, PORTRAIT_QUERY } from "@/lib/content";
+import { isVideoUrl, mediaSet, mediaUrl } from "@/lib/media";
+import { artScaleOf, PORTRAIT_QUERY, type Slide } from "@/lib/content";
+import { resolveHref } from "@/lib/routes";
 
 const DURATION = 7200;
 
+/** Lo que mide la foto principal en cada pantalla, con el tamaño que le dio el equipo. */
+function artSizes(slide: Slide) {
+  const k = artScaleOf(slide) / 100;
+  const px = (n: number) => `${Math.round(n * k)}px`;
+  return `(min-width: 1024px) ${px(400)}, (min-width: 640px) ${px(260)}, ${px(170)}`;
+}
+
+/** Baja una foto antes de que haga falta, en el mismo ancho en que se va a pintar. */
+function warm(set: { src?: string; srcSet?: string; sizes?: string }) {
+  if (!set.src) return;
+  const img = new Image();
+  if (set.sizes) img.sizes = set.sizes;
+  if (set.srcSet) img.srcset = set.srcSet;
+  img.src = set.src;
+}
+
 export default function Hero() {
-  const { slides, brand } = useSite();
+  const { slides, brand, stores } = useSite();
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -46,6 +64,20 @@ export default function Hero() {
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
+
+  // El siguiente slide se va bajando mientras se mira éste: al pasar ya está.
+  const next = slides.length > 1 ? slides[(i + 1) % slides.length] : undefined;
+  useEffect(() => {
+    if (!next) return;
+    const t = setTimeout(() => {
+      const back = portrait && next.media && next.mediaMobile ? next.mediaMobile : next.media;
+      if (back && !isVideoUrl(back)) {
+        warm(mediaSet(back, "100vw", back === next.mediaMobile ? 1200 : 1920));
+      }
+      if (next.art) warm(mediaSet(next.art, artSizes(next)));
+    }, 1800);
+    return () => clearTimeout(t);
+  }, [next, portrait]);
 
   // Sin slides no hay carrusel: mejor nada que una pantalla rota.
   if (!slide) return null;
@@ -89,17 +121,15 @@ export default function Hero() {
         {slide.media && slide.mediaMobile && !anyVideo ? (
           /* Dos fotos: `<picture>` deja que el navegador baje sólo la que va
              con la pantalla, desde el HTML y sin esperar a JavaScript. */
-          <picture key={slide.id} className="block h-full w-full">
+          <picture key={slide.id} className="fade-in block h-full w-full">
             <source
               media={PORTRAIT_QUERY}
-              srcSet={
-                mediaSrcSet(slide.mediaMobile, 1080) ?? mediaUrl(slide.mediaMobile, { width: 1080 })
-              }
+              sizes="100vw"
+              srcSet={mediaSet(slide.mediaMobile, "100vw").srcSet ?? slide.mediaMobile}
             />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={mediaUrl(slide.media, { width: 1600 })}
-              srcSet={mediaSrcSet(slide.media, 1600)}
+              {...mediaSet(slide.media, "100vw", 1920)}
               alt=""
               fetchPriority="high"
               className="h-full w-full object-cover"
@@ -117,19 +147,18 @@ export default function Hero() {
               playsInline
               // El video del carrusel no debe frenar la primera pintada.
               preload="metadata"
-              className="h-full w-full object-cover"
+              className="fade-in h-full w-full object-cover"
               style={{ opacity: mediaOpacity }}
             />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               key={`${slide.id}-${bg}`}
-              src={mediaUrl(bg, { width: 1600 })}
-              srcSet={mediaSrcSet(bg, 1600)}
+              {...mediaSet(bg, "100vw", 1920)}
               alt=""
               // Es lo primero que se ve: se pide con prioridad, no en diferido.
               fetchPriority="high"
-              className="h-full w-full object-cover"
+              className="fade-in h-full w-full object-cover"
               style={{ opacity: mediaOpacity }}
             />
           )
@@ -167,7 +196,7 @@ export default function Hero() {
 
       <div className="mx-auto grid max-w-[1400px] gap-8 px-4 pb-14 pt-10 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:gap-4 lg:px-10 lg:pb-20 lg:pt-14">
         {/* Texto */}
-        <div key={slide.id} className="rise relative order-2 lg:order-1">
+        <div key={slide.id} className="hero-copy relative order-2 lg:order-1">
           <p className="u-mono mb-5 flex items-center gap-2.5 text-paper/60">
             <span
               className="inline-block h-2 w-2 rounded-full"
@@ -189,15 +218,15 @@ export default function Hero() {
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <a href={slide.cta.href} className="btn btn-mango">
+            <Link href={resolveHref(slide.cta.href)} className="btn btn-mango btn-lg">
               {slide.cta.label}
-            </a>
-            <a
-              href="#tiendas"
-              className="btn btn-ghost border-paper/35 text-paper hover:bg-paper/10"
+            </Link>
+            <Link
+              href="/tiendas"
+              className="btn btn-lg btn-ghost border-paper/45 text-paper hover:bg-paper/10"
             >
               Dónde estamos
-            </a>
+            </Link>
           </div>
         </div>
 
@@ -208,9 +237,11 @@ export default function Hero() {
               texto se reacomoda en vez de quedar tapado. En PC no pasa del
               ancho de la columna (`lg:w-full`). */}
           <div
-            className="bob w-[calc(42%*var(--art))] max-w-[calc(190px*var(--art))] sm:w-[calc(38%*var(--art))] sm:max-w-[calc(260px*var(--art))] lg:w-full lg:max-w-[calc(400px*var(--art))]"
+            key={slide.id}
+            className="drink-in w-[calc(42%*var(--art))] max-w-[calc(190px*var(--art))] sm:w-[calc(38%*var(--art))] sm:max-w-[calc(260px*var(--art))] lg:w-full lg:max-w-[calc(400px*var(--art))]"
             style={{ "--art": slide.art ? artScaleOf(slide) / 100 : 1 } as React.CSSProperties}
           >
+            <div className="bob">
             {slide.art ? (
               // eslint-disable-next-line @next/next/no-img-element
               /* Sin marco ni recorte: la foto flota igual que la ilustración
@@ -226,8 +257,7 @@ export default function Hero() {
                  PC (foto al lado), tres cuartos. A 100 % el tope no la toca. */
               <img
                 key={`art-${slide.id}`}
-                src={mediaUrl(slide.art, { width: 800 })}
-                srcSet={mediaSrcSet(slide.art, 800)}
+                {...mediaSet(slide.art, artSizes(slide))}
                 alt=""
                 fetchPriority="high"
                 className="h-auto max-h-[min(calc(60vh*var(--art)),50svh)] sm:max-h-[min(calc(60vh*var(--art)),60vh)] lg:max-h-[min(calc(60vh*var(--art)),75svh)] w-full rounded-[32px] object-contain drop-shadow-[0_24px_40px_rgba(0,0,0,0.45)]"
@@ -248,6 +278,7 @@ export default function Hero() {
                 empty="#241038"
               />
             )}
+            </div>
           </div>
         </div>
       </div>
@@ -264,18 +295,22 @@ export default function Hero() {
                 aria-selected={idx === i}
                 aria-label={`${s.kicker}`}
                 onClick={() => go(idx)}
-                className="group relative grid h-11 w-16 place-items-center overflow-hidden rounded-full border-[1.5px] border-paper/25"
+                className="group relative grid h-11 w-16 place-items-center overflow-hidden rounded-full border-[1.5px] border-paper/25 transition-colors duration-150 hover:border-paper/70"
               >
-                <span
-                  className="absolute inset-0 origin-left transition-transform duration-500"
-                  style={{
-                    background: idx === i ? s.tone : "transparent",
-                    transform: idx === i ? "scaleX(1)" : "scaleX(0)",
-                  }}
-                />
+                {/* Se va llenando: dice cuánto falta para el siguiente. En
+                    pausa se queda lleno, porque entonces no falta nada. */}
+                {idx === i ? (
+                  <span
+                    key={paused ? "pausa" : "corre"}
+                    className={`absolute inset-0 origin-left ${
+                      paused || slides.length < 2 ? "" : "slide-progress"
+                    }`}
+                    style={{ background: s.tone, animationDuration: `${DURATION}ms` }}
+                  />
+                ) : null}
                 <span
                   className="u-mono relative text-[0.58rem] transition-colors"
-                  style={{ color: idx === i ? "#1B0B2E" : "rgba(247,241,255,0.6)" }}
+                  style={{ color: idx === i ? "#fff" : "rgba(247,241,255,0.7)" }}
                 >
                   0{idx + 1}
                 </span>
@@ -283,7 +318,7 @@ export default function Hero() {
             ))}
           </div>
 
-          <div className="u-mono ml-auto flex flex-wrap items-center gap-x-5 gap-y-1 text-paper/50">
+          <div className="u-mono ml-auto flex flex-wrap items-center gap-x-5 gap-y-1 text-paper/50 sm:pr-12">
             <span>{brand.delivery}</span>
             <span aria-hidden="true" className="hidden sm:inline">
               ·
@@ -292,7 +327,9 @@ export default function Hero() {
             <span aria-hidden="true" className="hidden sm:inline">
               ·
             </span>
-            <span>4 tiendas</span>
+            <span>
+              {stores.length} {stores.length === 1 ? "tienda" : "tiendas"}
+            </span>
           </div>
         </div>
       </div>

@@ -107,7 +107,7 @@ try {
   const hoja = tablet.getByRole("dialog");
   check("la hoja de personalización abre en el quiosco", await hoja.isVisible());
   await hoja.getByRole("button", { name: /Grande/ }).click();
-  await hoja.getByRole("button", { name: /Agregar ·/ }).click();
+  await hoja.getByRole("button", { name: /^Agregar\s*\$/ }).click();
   await tablet.waitForTimeout(800);
 
   await tablet.getByRole("button", { name: /Listo ·/ }).click();

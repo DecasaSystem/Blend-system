@@ -116,11 +116,13 @@ try {
   // ir_a
   await ask("muéstrame las sedes");
   await page.getByText("Estamos en Norte y Centro.").waitFor({ timeout: 10000 });
+  // Las sedes viven en su propia página: el asistente lleva hasta allá.
+  await page.waitForURL("**/tiendas", { timeout: 15000 });
   await page.waitForTimeout(1200);
   const tiendasTop = await page.evaluate(
     () => document.getElementById("tiendas")?.getBoundingClientRect().top ?? 9999,
   );
-  check("ir_a baja hasta las sedes", tiendasTop < 200, `top=${Math.round(tiendasTop)}`);
+  check("ir_a lleva a la página de las sedes", tiendasTop < 700, `top=${Math.round(tiendasTop)}`);
   check(
     "manda la página y el carrito al servidor",
     seen[0]?.page === "/" && Array.isArray(seen[0]?.cart),

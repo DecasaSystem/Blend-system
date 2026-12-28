@@ -3,7 +3,7 @@ import { Poppins, Martian_Mono } from "next/font/google";
 import { CartProvider } from "@/components/CartProvider";
 import { SiteProvider } from "@/components/SiteProvider";
 import SeoJsonLd from "@/components/SeoJsonLd";
-import { loadSiteContent } from "@/actions/content";
+import { publishedSite } from "@/lib/site-data";
 import { localBusinessJsonLd, metadataBase, SEARCH_TERMS, siteOrigin, websiteJsonLd } from "@/lib/seo";
 import "./globals.css";
 
@@ -87,7 +87,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // El contenido se resuelve en el servidor: la tienda llega pintada y no
   // parpadea al hidratar.
-  const site = await loadSiteContent();
+  const site = await publishedSite();
 
   return (
     <html
@@ -96,6 +96,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       className={`${poppins.variable} ${martian.variable}`}
     >
       <head>
+        {/* Las fotos vienen de aquí: abrir la conexión ya ahorra el saludo después. */}
+        <link rel="preconnect" href="https://res.cloudinary.com" />
         <SeoJsonLd data={[localBusinessJsonLd(site), websiteJsonLd(site)]} />
       </head>
       <body>

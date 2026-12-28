@@ -22,7 +22,7 @@ for (const d of [
     reducedMotion: "reduce",
   });
   const page = await ctx.newPage();
-  await page.goto(URL, { waitUntil: "networkidle" });
+  await page.goto(`${URL}/menu`, { waitUntil: "networkidle" });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: "networkidle" });
 
@@ -38,7 +38,7 @@ for (const d of [
   await sheet.getByRole("button", { name: /Cacao nibs/ }).click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${d.name}-hoja.png` });
-  await sheet.getByRole("button", { name: /^Agregar ·/ }).click();
+  await sheet.getByRole("button", { name: /^Agregar\s*\$/ }).click();
   await page.waitForTimeout(600);
 
   await page

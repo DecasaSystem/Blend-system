@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
 import { useCollapsed } from "./useCollapsed";
@@ -49,7 +50,7 @@ export default function CartDrawer() {
         tabIndex={open ? 0 : -1}
         onClick={() => setOpen(false)}
         aria-label="Cerrar carrito"
-        className={`absolute inset-0 bg-ink/50 backdrop-blur-sm transition-opacity duration-300 ${
+        className={`absolute inset-0 bg-ink/50 backdrop-blur-sm transition-opacity duration-200 ${
           open ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -58,7 +59,7 @@ export default function CartDrawer() {
         role="dialog"
         aria-modal="true"
         aria-label="Tu pedido"
-        className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l-[1.5px] border-ink bg-paper transition-transform duration-300 ease-[cubic-bezier(.2,.85,.2,1)] ${
+        className={`absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l-[1.5px] border-ink bg-paper transition-transform duration-[220ms] ease-[cubic-bezier(.2,.85,.2,1)] ${
           open ? "translate-x-0" : "translate-x-full"
         }`}
       >
@@ -117,9 +118,14 @@ export default function CartDrawer() {
             </div>
             <p className="u-display text-3xl">Aquí no hay nada todavía</p>
             <p className="text-ink/60">Empieza por los batidos del día o arma el tuyo.</p>
-            <button type="button" onClick={() => setOpen(false)} className="btn btn-paper mt-2">
+            <Link
+              href="/menu"
+              tabIndex={open ? 0 : -1}
+              onClick={() => setOpen(false)}
+              className="btn btn-paper mt-2"
+            >
               Ver el menú
-            </button>
+            </Link>
           </div>
         ) : (
           <>
@@ -318,7 +324,7 @@ export default function CartDrawer() {
                     </p>
                     <div className="h-2 overflow-hidden rounded-full border-[1.5px] border-ink/20">
                       <div
-                        className="h-full bg-matcha transition-all duration-500"
+                        className="h-full bg-matcha transition-[width] duration-200"
                         style={{
                           width: `${Math.min(100, (subtotal / Math.max(1, pricing.delivery.freeFrom)) * 100)}%`,
                         }}

@@ -6,16 +6,18 @@ import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
 import { defaultOptions, firstSizeId, offerPriceOf, priceOf, sizePrice } from "@/lib/cart";
 import type { AssistantAction } from "@/lib/assistant";
+import { isShopPath, sectionHref, sectionPath } from "@/lib/routes";
 
 /**
  * Lo que el asistente puede hacer en la página.
  *
  * El servidor ya validó la acción; aquí sólo se ejecuta con lo que hay a
  * mano: el carrito, la hoja de producto y el enrutador. La hoja y el carrito
- * viven en la portada, así que fuera de ella la acción se guarda, se navega
- * a la portada y se ejecuta al llegar (`usePendingAssistantAction`). El chat
- * se vuelve a abrir solo después de navegar para no dejar la conversación
- * a medias.
+ * viven en las páginas de la tienda (portada, menú, tiendas y contacto); desde
+ * cualquier otra la acción se guarda, se navega a la portada y se ejecuta al
+ * llegar (`usePendingAssistantAction`). El chat se vuelve a abrir solo al
+ * entrar a la tienda desde fuera, para no dejar la conversación a medias;
+ * entre páginas de la tienda no hace falta, porque no se cierra.
  */
 
 const PENDING_KEY = "blend.asistente.pendiente";
@@ -38,7 +40,7 @@ export function useAssistantActions() {
 
   const run = useCallback(
     (action: AssistantAction) => {
-      const home = pathname === "/";
+      const inShop = isShopPath(pathname);
       const goHome = () => {
         remember(PENDING_KEY, action);
         remember(REOPEN_KEY, true);
@@ -47,22 +49,28 @@ export function useAssistantActions() {
 
       switch (action.name) {
         case "ir_a": {
-          if (!home) {
-            remember(REOPEN_KEY, true);
-            router.push(`/#${action.seccion}`);
+          if (pathname !== sectionPath(action.seccion)) {
+            if (!inShop) remember(REOPEN_KEY, true);
+            router.push(sectionHref(action.seccion));
             return;
           }
-          document.getElementById(action.seccion)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          // Ya está en esa página. En la portada se baja a la sección; las demás
+          // páginas son la sección entera, así que se vuelve arriba.
+          if (pathname === "/") {
+            document.getElementById(action.seccion)?.scrollIntoView({ behavior: "smooth", block: "start" });
+          } else {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }
           return;
         }
         case "abrir_producto": {
-          if (!home) return goHome();
+          if (!inShop) return goHome();
           const p = products.find((x) => x.id === action.productId);
           if (p) openSheet(p);
           return;
         }
         case "agregar_al_carrito": {
-          if (!home) return goHome();
+          if (!inShop) return goHome();
           const p = products.find((x) => x.id === action.productId);
           if (!p || p.soldOut) return;
           // El tamaño que pidió, si esta bebida se vende en él; si no, el primero que sí.
@@ -99,13 +107,13 @@ export function useAssistantActions() {
           return;
         }
         case "abrir_carrito": {
-          if (!home) return goHome();
+          if (!inShop) return goHome();
           setOpen(true);
           return;
         }
         case "ir_a_pagina": {
           if (action.ruta === pathname) return;
-          remember(REOPEN_KEY, true);
+          if (!inShop || !isShopPath(action.ruta)) remember(REOPEN_KEY, true);
           router.push(action.ruta);
           return;
         }
@@ -117,12 +125,12 @@ export function useAssistantActions() {
   return run;
 }
 
-/** En la portada: si quedó una acción pendiente de otra página, se ejecuta. */
+/** En la tienda: si quedó una acción pendiente de otra página, se ejecuta. */
 export function usePendingAssistantAction() {
   const run = useAssistantActions();
   const pathname = usePathname();
   useEffect(() => {
-    if (pathname !== "/") return;
+    if (!isShopPath(pathname)) return;
     let action: AssistantAction | null = null;
     try {
       const raw = sessionStorage.getItem(PENDING_KEY);
@@ -132,7 +140,7 @@ export function usePendingAssistantAction() {
       return;
     }
     if (action) run(action);
-    // Sólo al montar la portada.
+    // Sólo al llegar a la tienda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 }

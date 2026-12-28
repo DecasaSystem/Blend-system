@@ -161,13 +161,13 @@ export function localBusinessJsonLd(site: SiteContent) {
     geo: main ? { "@type": "GeoCoordinates", latitude: main.lat, longitude: main.lng } : undefined,
     openingHoursSpecification: main ? openingHours(main.hours) : undefined,
     areaServed: { "@type": "City", name: "Armenia" },
-    hasMenu: { "@id": `${origin}/#menu` },
+    hasMenu: { "@id": `${origin}/menu#menu` },
     // «Pedir en línea» en la ficha de Google.
     potentialAction: {
       "@type": "OrderAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${origin}/#menu`,
+        urlTemplate: `${origin}/menu`,
         actionPlatform: [
           "https://schema.org/DesktopWebPlatform",
           "https://schema.org/MobileWebPlatform",
@@ -206,9 +206,9 @@ export function menuJsonLd(site: SiteContent) {
   return {
     "@context": "https://schema.org",
     "@type": "Menu",
-    "@id": `${origin}/#menu`,
+    "@id": `${origin}/menu#menu`,
     name: `Menú ${site.brand.name}`,
-    url: `${origin}/#menu`,
+    url: `${origin}/menu`,
     inLanguage: "es-CO",
     hasMenuSection: site.categories.map((c) => ({
       "@type": "MenuSection",
@@ -218,7 +218,7 @@ export function menuJsonLd(site: SiteContent) {
         .filter((p) => p.category === c.id && !p.soldOut)
         .map((p) => ({
           "@type": "MenuItem",
-          "@id": `${origin}/#producto-${p.id}`,
+          "@id": `${origin}/menu#producto-${p.id}`,
           name: p.name,
           description: p.tagline,
           image: p.media || undefined,
@@ -244,14 +244,14 @@ export function productsJsonLd(site: SiteContent) {
   return {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    "@id": `${origin}/#productos`,
+    "@id": `${origin}/menu#productos`,
     name: `Carta de ${site.brand.name}`,
     itemListElement: site.products.map((p, i) => ({
       "@type": "ListItem",
       position: i + 1,
       item: {
         "@type": "Product",
-        "@id": `${origin}/#producto-${p.id}`,
+        "@id": `${origin}/menu#producto-${p.id}`,
         name: p.name,
         description: p.tagline,
         image: p.media || undefined,
@@ -259,7 +259,7 @@ export function productsJsonLd(site: SiteContent) {
         brand: { "@type": "Brand", name: site.brand.name },
         offers: {
           "@type": "Offer",
-          url: `${origin}/#menu`,
+          url: `${origin}/menu`,
           priceCurrency: "COP",
           price: lowestPrice(p.prices),
           availability: p.soldOut
@@ -277,7 +277,7 @@ export function faqJsonLd(site: SiteContent) {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    "@id": `${siteOrigin()}/#preguntas`,
+    "@id": `${siteOrigin()}/contacto#preguntas`,
     mainEntity: site.faqs.map((f) => ({
       "@type": "Question",
       name: f.q,

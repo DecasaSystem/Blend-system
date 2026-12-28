@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import { CupLoader } from "../CupLoader";
 import { pinArt } from "../StoreMap";
 import { useSite } from "../SiteProvider";

@@ -129,7 +129,7 @@ export default function AccountPanel({
         {orders.length === 0 ? (
           <p className="mt-3 text-ink/60">
             Todavía no has pedido nada.{" "}
-            <Link href="/#menu" className="font-medium text-ube underline-offset-4 hover:underline">
+            <Link href="/menu" className="font-medium text-ube underline-offset-4 hover:underline">
               Mira el menú
             </Link>
             .
@@ -290,7 +290,7 @@ export default function AccountPanel({
       <div className="rule my-8" />
 
       <div className="flex flex-wrap gap-3">
-        <Link href="/#menu" className="btn btn-mango">
+        <Link href="/menu" className="btn btn-mango">
           Pedir algo
         </Link>
         <form action={signOut}>

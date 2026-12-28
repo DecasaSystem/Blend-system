@@ -1,6 +1,7 @@
 import type { Ingredient, Vessel } from "@/lib/content";
 import { photoScaleOf } from "@/lib/content";
-import { mediaSrcSet, mediaUrl } from "@/lib/media";
+import { CARD_SIZES } from "@/lib/media";
+import ProductPhoto from "./ProductPhoto";
 
 /**
  * Ilustración del producto. No usamos fotos de stock: cada bebida se dibuja con
@@ -64,7 +65,9 @@ export default function VesselArt({
   ingredients,
   media,
   mediaScale,
-  width = 400,
+  sizes = CARD_SIZES,
+  eager = false,
+  preview = false,
   className = "",
   alt,
   outline = "#1B0B2E",
@@ -77,8 +80,12 @@ export default function VesselArt({
   media?: string;
   /** Zoom de la foto en % (ver `PHOTO_SCALE`). La caja no cambia de medida. */
   mediaScale?: number;
-  /** A cuántos píxeles se va a ver, para no bajar una foto más grande que eso. */
-  width?: number;
+  /** Cuánto mide en pantalla (atributo `sizes`), para no bajar una foto más grande que eso. */
+  sizes?: string;
+  /** Pedirla ya y con prioridad: lo primero que se ve no espera al scroll. */
+  eager?: boolean;
+  /** Enseñar la foto de la tarjeta mientras baja esta (ver `ProductPhoto`). */
+  preview?: boolean;
   className?: string;
   alt?: string;
   /** Color del trazo. En fondos oscuros hay que pasar uno claro. */
@@ -101,16 +108,15 @@ export default function VesselArt({
          ninguna carta crezca, en ninguna pantalla. Si se agranda, lo que
          sobre se recorta en el borde de la caja en vez de montarse sobre el
          nombre. */
-      <div className={`aspect-[200/268] ${zoom > 1 ? "overflow-hidden" : ""} ${className}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={mediaUrl(media, { width })}
-          srcSet={mediaSrcSet(media, width)}
+      <div className={`relative aspect-[200/268] ${zoom > 1 ? "overflow-hidden" : ""} ${className}`}>
+        <ProductPhoto
+          src={media}
           alt={alt ?? ""}
-          className="h-full w-full object-contain"
-          style={zoom === 1 ? undefined : { transform: `scale(${zoom})` }}
-          loading="lazy"
-          decoding="async"
+          color={color}
+          zoom={zoom}
+          sizes={sizes}
+          eager={eager}
+          preview={preview}
         />
       </div>
     );

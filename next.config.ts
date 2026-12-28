@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type { NextConfig } from "next";
 
 /**
@@ -28,6 +29,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // La cara del asistente es opcional (ver `AssistantFace`).
+  env: {
+    NEXT_PUBLIC_ASSISTANT_FACE: existsSync("public/asistente.png") ? "/asistente.png" : "",
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

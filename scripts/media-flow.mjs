@@ -134,10 +134,10 @@ try {
   const src = await img.getAttribute("src");
   check("la tienda pide formato automático", src.includes("f_auto"), src);
   check("y calidad automática", src.includes("q_auto"));
-  check("y al ancho que se ve, no al original", src.includes("w_800"));
+  check("y al ancho que se ve, no al original", /\bw_\d+/.test(src));
 
   const srcset = await img.getAttribute("srcset");
-  check("ofrece versión 2x para pantallas retina", Boolean(srcset?.includes("w_1600")));
+  check("ofrece varios anchos para que el navegador elija", Boolean(srcset?.includes("w_480") && srcset.includes("w_800")));
 
   const entregada = await fetch(src);
   check(

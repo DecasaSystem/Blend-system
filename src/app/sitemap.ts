@@ -4,8 +4,8 @@ import { siteOrigin } from "@/lib/seo";
 /**
  * sitemap.xml: sólo lo indexable.
  *
- * La tienda es una sola página pública con anclas por sección; las demás rutas
- * son compra, cuentas, equipo o quiosco, y van con noindex en vez de aquí.
+ * Las cuatro páginas de la tienda; las demás rutas son compra, cuentas, equipo
+ * o quiosco, y van con noindex en vez de aquí.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = siteOrigin();
@@ -15,6 +15,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: new Date(),
       changeFrequency: "daily",
       priority: 1,
+    },
+    {
+      url: `${base}/menu`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.9,
+    },
+    {
+      url: `${base}/tiendas`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
+      url: `${base}/contacto`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.5,
     },
   ];
 }

@@ -129,7 +129,7 @@ export default function InstallApp({ variant = "section" }: { variant?: "section
   return (
     <section
       id="app"
-      className="scroll-mt-[-2.5rem] lg:scroll-mt-[-3.5rem] border-t-[1.5px] border-ink bg-ube text-paper"
+      className="scroll-mt-0 border-t-[1.5px] border-ink bg-ube text-paper"
     >
       <div className="mx-auto grid max-w-[1400px] gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1fr_auto] lg:items-center lg:gap-16 lg:px-10 lg:py-20">
         <div className="max-w-2xl">

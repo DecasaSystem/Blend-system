@@ -176,13 +176,13 @@ export default function ChatWidget({ signedIn }: { signedIn: boolean }) {
 
   return (
     <div
-      className={`fixed right-4 z-[70] transition-all duration-300 lg:right-6 ${lift} ${
+      className={`fixed right-4 z-[70] transition-all duration-200 lg:right-6 ${lift} ${
         hidden ? "pointer-events-none translate-y-4 opacity-0" : ""
       }`}
     >
       {open ? (
         <section
-          className="mb-3 flex w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-[26px] border-[1.5px] border-ink bg-paper shadow-[6px_8px_0_0_var(--color-ink)]"
+          className="pop-in mb-3 flex w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-[26px] border-[1.5px] border-ink bg-paper shadow-[6px_8px_0_0_var(--color-ink)]"
           style={{ height: "min(34rem, calc(100dvh - 8rem))" }}
           aria-label={asistente ? "Asistente de la tienda" : "Chat con la barra"}
         >
@@ -343,7 +343,7 @@ export default function ChatWidget({ signedIn }: { signedIn: boolean }) {
           }}
           aria-expanded={open}
           aria-label={open ? "Cerrar el chat" : "Abrir el chat"}
-          className={`relative flex h-14 w-14 items-center justify-center rounded-full border-[1.5px] border-ink shadow-[4px_5px_0_0_var(--color-ink)] transition-transform active:scale-95 ${
+          className={`relative flex h-14 w-14 items-center justify-center rounded-full border-[1.5px] border-ink shadow-[4px_5px_0_0_var(--color-ink)] transition-transform duration-100 active:scale-90 ${
             open ? "bg-paper text-ink" : "bg-mango text-white"
           }`}
         >

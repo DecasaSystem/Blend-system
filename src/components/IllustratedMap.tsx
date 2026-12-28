@@ -1,6 +1,7 @@
 "use client";
 
 import { project } from "@/lib/geo";
+import { mediaUrl } from "@/lib/media";
 import { useSite } from "./SiteProvider";
 import type { Store } from "@/lib/content";
 
@@ -98,7 +99,7 @@ export default function IllustratedMap({
               // El logo recortado en círculo, como en la cabecera; un poco más
               // grande que el aro porque el archivo trae margen casi blanco.
               <image
-                href={brand.logo}
+                href={mediaUrl(brand.logo, { width: 320 })}
                 x="-4.8"
                 y="-11.2"
                 width="9.6"

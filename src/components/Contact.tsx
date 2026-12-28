@@ -1,19 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import SectionHead from "./SectionHead";
 import InkField from "./InkField";
 import { useSite } from "./SiteProvider";
 
 const MOTIVES = ["Pedido grande", "Catering o evento", "Trabajar con ustedes", "Otra cosa"];
 
 export default function Contact() {
-  const { brand, faqs, sections } = useSite();
+  const { brand, faqs } = useSite();
   const [motive, setMotive] = useState(MOTIVES[0]);
   const [sent, setSent] = useState(false);
 
   return (
-    <section id="contacto" className="scroll-mt-[-4.5rem] lg:scroll-mt-[-6.5rem] relative overflow-hidden bg-ink py-20 text-paper lg:py-28">
+    <section id="contacto" className="relative overflow-hidden bg-ink py-10 text-paper lg:py-16">
       <InkField
         tone="dark"
         blobs={[
@@ -23,9 +22,7 @@ export default function Contact() {
       />
 
       <div className="relative mx-auto max-w-[1400px] px-4 sm:px-6 lg:px-10">
-        <SectionHead copy={sections.contact} tone="#FFD166" invert />
-
-        <div className="mt-12 grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
+        <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
           {/* Formulario */}
           <form
             onSubmit={(e) => {
@@ -122,7 +119,7 @@ export default function Contact() {
                 href={`tel:${brand.phone.replace(/\s/g, "")}`}
               />
               <Detail label="Correo" value={brand.email} href={`mailto:${brand.email}`} />
-              <Detail label="Instagram" value={brand.instagram} href="https://instagram.com" />
+              <Detail label="Instagram" value={brand.instagram} href={`https://www.instagram.com/${brand.instagram.replace(/^@/, "")}`} />
               <Detail label="Horario" value="Todos los días, 7:00 – 21:00" />
             </dl>
 
@@ -133,7 +130,7 @@ export default function Contact() {
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-lg font-medium marker:content-['']">
                     {f.q}
                     <span
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-[1.5px] border-paper/30 transition-transform duration-300 group-open:rotate-45"
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-[1.5px] border-paper/30 transition-transform duration-150 group-open:rotate-45"
                       aria-hidden="true"
                     >
                       +
@@ -181,6 +178,8 @@ function Input({
 }
 
 function Detail({ label, value, href }: { label: string; value: string; href?: string }) {
+  // El equipo puede dejar un dato en blanco: mejor sin caja que una caja vacía.
+  if (!value.trim()) return null;
   const body = href ? (
     <a href={href} className="underline-offset-4 hover:underline">
       {value}

@@ -29,15 +29,17 @@ page.on("request", (r) => {
 
 await page.goto(URL, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2500);
-check("no descarga el mapa antes de verlo", tileRequests.length === 0, `${tileRequests.length}`);
+check("la portada no descarga el mapa", tileRequests.length === 0, `${tileRequests.length}`);
 
+// Las sedes tienen página propia.
+await page.goto(`${URL}/tiendas`, { waitUntil: "domcontentloaded" });
 await page.locator("#tiendas").scrollIntoViewIfNeeded();
 // Los pines sólo existen cuando el estilo terminó de cargar: esperar por ellos
 // en vez de por un tiempo fijo, que con la red lenta se queda corto.
 const pins = page.locator(".blend-pin");
 await pins.first().waitFor({ timeout: 45000 });
 check(
-  "el mapa real carga al llegar a la sección",
+  "el mapa real carga en la página de tiendas",
   tileRequests.length > 0,
   `${tileRequests.length} peticiones`,
 );
@@ -86,7 +88,7 @@ const offlineCtx = await browser.newContext({
 });
 const offline = await offlineCtx.newPage();
 await offline.route("**://tiles.openfreemap.org/**", (r) => r.abort());
-await offline.goto(URL, { waitUntil: "domcontentloaded" });
+await offline.goto(`${URL}/tiendas`, { waitUntil: "domcontentloaded" });
 await offline.locator("#tiendas").scrollIntoViewIfNeeded();
 await offline.waitForTimeout(6000);
 
@@ -108,7 +110,7 @@ await ctx2Check();
 async function ctx2Check() {
   const c = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: "es-CO" });
   const q = await c.newPage();
-  await q.goto(URL, { waitUntil: "domcontentloaded" });
+  await q.goto(`${URL}/tiendas`, { waitUntil: "domcontentloaded" });
   await q.locator("#tiendas").scrollIntoViewIfNeeded();
   await q.waitForSelector(".blend-pin", { timeout: 30000 });
   await q.waitForTimeout(1200);

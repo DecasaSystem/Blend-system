@@ -22,7 +22,7 @@ for (const d of [
     reducedMotion: "reduce",
   });
   const page = await ctx.newPage();
-  await page.goto(URL, { waitUntil: "domcontentloaded" });
+  await page.goto(`${URL}/tiendas`, { waitUntil: "domcontentloaded" });
   await page.locator("#tiendas").scrollIntoViewIfNeeded();
   await page.waitForSelector(".blend-pin", { timeout: 30000 });
   // Dar tiempo a que entren las teselas

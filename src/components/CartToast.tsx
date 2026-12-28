@@ -13,7 +13,7 @@ export default function CartToast() {
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-0 top-[4.5rem] z-[85] flex justify-center px-4 transition-all duration-300 ${
+      className={`pointer-events-none fixed inset-x-0 top-[4.5rem] z-[85] flex justify-center px-4 transition-[transform,opacity] duration-200 ease-[var(--ease-blend)] ${
         visible ? "translate-y-0 opacity-100" : "-translate-y-3 opacity-0"
       }`}
       aria-live="polite"

@@ -1,5 +1,6 @@
 import "server-only";
 import type { FunctionTool } from "openai/resources/responses/responses";
+import { isShopPath, sectionPath } from "./routes";
 import type { SiteContent } from "./site";
 import {
   builderSizePrice,
@@ -25,20 +26,23 @@ import {
  * servidor las valida y las manda como eventos; el cliente las ejecuta.
  */
 
-/** Las secciones de la portada a las que puede llevar al cliente. */
+/** Las secciones de la tienda a las que puede llevar al cliente (ver `routes.ts`). */
 export const SECTIONS: Record<string, string> = {
   top: "arriba del todo, la portada",
   "del-dia": "las bebidas del día con precio especial",
-  menu: "el menú completo, con filtros por categoría",
+  menu: "la página del menú completo, con buscador y filtros por categoría",
   constructor: "«Arma tu blend»: el cliente elige base e ingredientes",
-  tiendas: "las sedes, con mapa, horario y cómo llegar",
+  tiendas: "la página de las sedes, con mapa, horario y cómo llegar",
   app: "cómo instalar la tienda como app en el teléfono",
-  contacto: "formulario de contacto, teléfono e Instagram",
+  contacto: "la página de contacto: formulario de contacto, teléfono e Instagram",
 };
 
 /** Las páginas a las que puede mandar al cliente. */
 export const PAGES: Record<string, string> = {
-  "/": "la portada con el menú",
+  "/": "la portada: lo del día, una muestra del menú y «Arma tu blend»",
+  "/menu": "el menú completo",
+  "/tiendas": "las sedes, con mapa y horarios",
+  "/contacto": "contacto y preguntas frecuentes",
   "/checkout": "cerrar el pedido y pagar",
   "/cuenta": "su cuenta: pedidos, sellos, direcciones y el mapa del domicilio en camino",
   "/cuenta/entrar": "entrar o crear cuenta",
@@ -132,7 +136,7 @@ El chat entiende un Markdown mínimo y lo pinta bonito. Úsalo con medida, para 
 
 # Herramientas
 Puedes mover la página y el carrito del cliente. Úsalas cuando ayuden a lo que pide, no por hablar:
-- \`ir_a\`: lleva al cliente a una sección de la portada. Úsala cuando hables de algo que está ahí (el menú, las sedes, cómo instalar la app).
+- \`ir_a\`: lleva al cliente a una sección de la tienda, esté en la página que esté. Úsala cuando hables de algo que está ahí (el menú, las sedes, cómo instalar la app).
 - \`abrir_producto\`: abre la ficha de una bebida para que la vea y la personalice. Úsala al recomendar una bebida concreta.
 - \`agregar_al_carrito\`: sólo cuando el cliente lo pida de forma clara («agrégame», «pídeme», «quiero uno de esos»). No agregues por iniciativa propia. No agregues bebidas agotadas.
 - \`abrir_carrito\` y \`ir_a_pagina\`: para revisar el pedido, pagar, entrar a la cuenta.
@@ -148,7 +152,7 @@ ${brand.name} — ${brand.tagline}. ${brand.delivery}. Teléfono ${brand.phone},
 ${sedes}
 
 # Pedidos, domicilio y pago
-- Se pide en línea desde la portada: se agrega al carrito, y en «Pagar» se elige recoger en una sede o domicilio.
+- Se pide en línea desde el menú: se agrega al carrito, y en «Pagar» se elige recoger en una sede o domicilio.
 - Domicilio en ${brand.city}: cuesta ${money(pricing.delivery.fee)} y es gratis desde ${money(pricing.delivery.freeFrom)} de pedido. Los domicilios se pagan en línea.
 - Pago en línea por Bold: tarjeta de crédito o débito, PSE, Nequi o Botón Bancolombia. Para recoger también se puede pagar en la sede.
 - Tamaños de vaso: ${sizeLabels}. El precio de cada tamaño depende de la bebida (va en el menú de arriba); no todas se venden en todos los tamaños. Adicionales: ${extras || "ninguno"}.
@@ -177,7 +181,7 @@ export function buildTools(site: SiteContent): FunctionTool[] {
     {
       type: "function",
       name: "ir_a",
-      description: "Desplaza la portada hasta una sección. Si el cliente está en otra página, lo lleva a la portada.",
+      description: "Lleva al cliente a una sección de la tienda. Si está en otra página, lo cambia de página.",
       strict: true,
       parameters: {
         type: "object",
@@ -279,7 +283,7 @@ export function resolveCall(
   args: unknown,
 ): { action: AssistantAction | null; output: string } {
   const a = (args ?? {}) as Record<string, unknown>;
-  const home = ctx.page === "/";
+  const inShop = isShopPath(ctx.page);
   const product = (id: unknown) =>
     typeof id === "string" ? site.products.find((p) => p.id === id) : undefined;
 
@@ -289,9 +293,10 @@ export function resolveCall(
       if (!(seccion in SECTIONS)) return { action: null, output: "Esa sección no existe." };
       return {
         action: { name, seccion },
-        output: home
-          ? `Hecho: la página se desplazó a «${seccion}».`
-          : `Hecho: el cliente estaba en ${ctx.page}; se le llevó a la portada, a «${seccion}».`,
+        output:
+          ctx.page === sectionPath(seccion)
+            ? `Hecho: la página se desplazó a «${seccion}».`
+            : `Hecho: el cliente estaba en ${ctx.page}; se le llevó a «${seccion}».`,
       };
     }
     case "abrir_producto": {
@@ -299,7 +304,7 @@ export function resolveCall(
       if (!p) return { action: null, output: "No existe una bebida con ese id." };
       return {
         action: { name, productId: p.id },
-        output: home
+        output: inShop
           ? `Hecho: se abrió la ficha de ${p.name}.`
           : `Hecho: el cliente estaba en ${ctx.page}; se le llevó a la portada y se abrió la ficha de ${p.name}.`,
       };
@@ -317,14 +322,14 @@ export function resolveCall(
       return {
         action: { name, productId: p.id, sizeId, qty },
         output: `Hecho: ${qty}× ${p.name}${size ? ` ${size.label.toLowerCase()}` : ""} en el carrito, a ${money(priceOf(p, sizeId, site))} cada una.${
-          home ? "" : " El cliente estaba en otra página; se le llevó a la portada."
+          inShop ? "" : " El cliente estaba en otra página; se le llevó a la portada."
         }`,
       };
     }
     case "abrir_carrito":
       return {
         action: { name },
-        output: home
+        output: inShop
           ? "Hecho: el carrito está abierto."
           : "Hecho: el cliente estaba en otra página; se le llevó a la portada con el carrito abierto.",
       };

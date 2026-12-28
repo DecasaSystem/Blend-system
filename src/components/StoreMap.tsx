@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { CupLoader } from "@/components/CupLoader";
 import { useSite } from "./SiteProvider";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
 import IllustratedMap from "./IllustratedMap";
 import { boundsOf, CITY_CENTER, MAP_STYLE_URL, MAP_WORKER_URL } from "@/lib/geo";
+import { mediaUrl } from "@/lib/media";
 import type { Store } from "@/lib/content";
 
 /**
@@ -254,7 +256,7 @@ export function pinArt(logo: string | null | undefined) {
   const svg = wrap.firstElementChild as SVGSVGElement;
   if (logo) {
     const img = document.createElementNS("http://www.w3.org/2000/svg", "image");
-    img.setAttribute("href", logo);
+    img.setAttribute("href", mediaUrl(logo, { width: 320 }) ?? logo);
     // Un poco más grande que el aro: el archivo trae un margen casi blanco.
     img.setAttribute("x", "5");
     img.setAttribute("y", "3");

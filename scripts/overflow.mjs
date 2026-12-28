@@ -11,7 +11,7 @@ const ctx = await browser.newContext({
   reducedMotion: "reduce",
 });
 const page = await ctx.newPage();
-await page.goto(process.argv[2] ?? "http://localhost:3000", { waitUntil: "networkidle" });
+await page.goto(process.argv[2] ?? "http://localhost:3000/tiendas", { waitUntil: "networkidle" });
 await page.waitForTimeout(500);
 
 const report = await page.evaluate((sel) => {

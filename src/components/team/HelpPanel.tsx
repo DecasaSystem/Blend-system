@@ -570,8 +570,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               </Card>
               <Card title="Textos">
                 <P small>
-                  Los encabezados de cada sección (título en negro y palabra destacada a color),
-                  los tres pasos de «Cómo llega tu pedido», el programa de sellos y las preguntas
+                  Los encabezados de cada sección (título y palabra destacada), que también son la
+                  cabecera de las páginas de Menú, Tiendas y Contacto; los tres pasos de «Cómo llega tu pedido», el programa de sellos y las preguntas
                   frecuentes.
                 </P>
               </Card>

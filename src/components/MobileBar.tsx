@@ -11,7 +11,7 @@ export default function MobileBar() {
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-0 z-[75] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-all duration-300 lg:hidden ${
+      className={`fixed inset-x-0 bottom-0 z-[75] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] transition-[transform,opacity] duration-200 ease-[var(--ease-blend)] lg:hidden ${
         visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-full opacity-0"
       }`}
     >

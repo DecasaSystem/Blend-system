@@ -1,5 +1,5 @@
 import type { SectionCopy } from "@/lib/content";
-import { mediaSrcSet, mediaUrl } from "@/lib/media";
+import { mediaSet } from "@/lib/media";
 
 export default function SectionHead({
   copy,
@@ -54,10 +54,9 @@ export default function SectionHead({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={mediaUrl(copy.image, { width: 1600 })}
-            srcSet={mediaSrcSet(copy.image, 1600)}
-            alt=""
             loading="lazy"
+            {...mediaSet(copy.image, "(min-width: 1400px) 1320px, 100vw", 1920)}
+            alt=""
             decoding="async"
             className="h-[clamp(9rem,26vw,18rem)] w-full object-cover"
           />

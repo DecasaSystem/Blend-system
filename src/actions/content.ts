@@ -1,10 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { siteContent, SITE_ROW_ID } from "@/db/schema";
-import { defaultSite, normalizeSite, type SiteContent } from "@/lib/site";
+import { defaultSite, normalizeSite, SITE_TAG, type SiteContent } from "@/lib/site";
 import { requireStaff } from "@/lib/session";
 
 /**
@@ -67,6 +67,7 @@ export async function saveSiteContent(data: SiteContent) {
   console.log("[saveSiteContent] Guardado OK:", written[0].id, written[0].updatedAt);
 
   // La tienda se sirve desde el servidor: hay que rehacerla para que se vea.
+  updateTag(SITE_TAG);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -74,6 +75,7 @@ export async function saveSiteContent(data: SiteContent) {
 export async function resetSiteContent() {
   await requireStaff();
   await db.delete(siteContent).where(eq(siteContent.id, SITE_ROW_ID));
+  updateTag(SITE_TAG);
   revalidatePath("/", "layout");
   return { ok: true };
 }

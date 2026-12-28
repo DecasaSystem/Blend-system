@@ -1,15 +1,20 @@
 "use client";
 
+import { useRef } from "react";
 import SectionHead from "./SectionHead";
 import VesselArt from "./VesselArt";
 import InkField from "./InkField";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
+import { useStamp } from "./useStamp";
+import { flyToCart } from "@/lib/fly";
 import { defaultOptions, firstSizeId, money, offerPriceOf, priceOf } from "@/lib/cart";
 
 export default function DailyBlends() {
   const { add, openSheet } = useCart();
   const site = useSite();
+  const grid = useRef<HTMLDivElement>(null);
+  useStamp(grid);
   const { sections, dailyIds, dailyOffer, products, builderBases } = site;
 
   const today = new Intl.DateTimeFormat("es-CO", {
@@ -26,7 +31,7 @@ export default function DailyBlends() {
   if (items.length === 0) return null;
 
   return (
-    <section id="del-dia" className="scroll-mt-[-4.5rem] lg:scroll-mt-[-6.5rem] relative overflow-hidden bg-paper-2 py-20 lg:py-28">
+    <section id="del-dia" className="relative scroll-mt-[-2.5rem] overflow-hidden bg-paper-2 py-16 lg:py-24">
       <InkField
         className="opacity-45"
         blobs={[
@@ -48,7 +53,7 @@ export default function DailyBlends() {
         />
 
         {/* Riel en móvil, rejilla a partir de sm */}
-        <div className="rail -mx-4 mt-12 gap-4 px-4 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:px-0 lg:grid-cols-3">
+        <div ref={grid} className="rail -mx-4 mt-12 gap-4 px-4 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:px-0 lg:grid-cols-3">
           {items.map((p, idx) => {
             const offer = dailyOffer[p.id];
             const pct = Math.min(100, Math.round((offer.left / 30) * 100));
@@ -88,7 +93,7 @@ export default function DailyBlends() {
                   type="button"
                   onClick={personalizar}
                   disabled={agotado}
-                  className="relative mx-auto my-1.5 w-[42%] max-w-[130px] transition-transform duration-500 hover:-rotate-2 hover:scale-105 disabled:cursor-not-allowed sm:my-2 sm:w-[62%] sm:max-w-[190px]"
+                  className="relative mx-auto my-1.5 w-[42%] max-w-[130px] transition-transform duration-200 ease-[var(--ease-pop)] hover:-rotate-3 hover:scale-[1.07] disabled:cursor-not-allowed sm:my-2 sm:w-[62%] sm:max-w-[190px]"
                   style={{ filter: "drop-shadow(3px 5px 0 rgba(27,11,46,0.10))" }}
                   aria-label={`Personalizar ${p.name}`}
                 >
@@ -146,14 +151,15 @@ export default function DailyBlends() {
                     type="button"
                     onClick={personalizar}
                     disabled={agotado}
-                    className="u-mono min-h-11 shrink-0 rounded-full border-[1.5px] border-ink/25 px-3.5 text-ink/60 transition-colors hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                    className="min-h-11 shrink-0 rounded-full border-[1.5px] border-ink/25 px-3.5 text-[0.88rem] font-medium text-ink/70 transition-colors duration-150 hover:border-ink hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Personalizar
                   </button>
                   <button
                     type="button"
                     disabled={agotado}
-                    onClick={() =>
+                    onClick={(e) => {
+                      flyToCart(e.currentTarget, p.color);
                       add({
                         productId: p.id,
                         // Separa esta línea de la misma bebida a precio de lista
@@ -165,9 +171,9 @@ export default function DailyBlends() {
                         offerLabel: "Precio del día",
                         maxQty: offer.left,
                         options: defaultOptions(builderBases[0]?.name ?? "", vasoBase),
-                      })
-                    }
-                    className="btn btn-ube min-w-0 flex-1 disabled:cursor-not-allowed disabled:opacity-40"
+                      });
+                    }}
+                    className="btn btn-ube min-w-0 flex-1 whitespace-nowrap px-3 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {agotado ? "Agotado" : `Agregar ${money(oferta.basePrice)}`}
                   </button>
