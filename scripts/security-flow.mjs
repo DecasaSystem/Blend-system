@@ -370,6 +370,15 @@ try {
     await run("cliente de la tienda", customer.cookie, [...PRIVATE, ...ADMIN]);
     await run("repartidor", courier.cookie, [...PRIVATE, ...ADMIN]);
     await run("barra, acciones de administrador", barra.cookie, ADMIN);
+    // La barra publica, pero no borra todo lo publicado; un administrador, sí.
+    const current = (await call("content.loadSiteContent", [], { cookie: barra.cookie })).value;
+    const pub = await call("content.saveSiteContent", [current], { cookie: barra.cookie });
+    const rows = async () => (await sql`select 1 from site_content`).length;
+    check("la barra sigue pudiendo publicar", Boolean(pub.value?.ok) && (await rows()) === 1, pub.text);
+    const wipe = await call("content.resetSiteContent", [], { cookie: barra.cookie });
+    check("la barra no puede restaurar el contenido", Boolean(wipe.value?.error) && (await rows()) === 1, wipe.text);
+    const reset = await call("content.resetSiteContent", [], { cookie: admin.cookie });
+    check("un administrador sí", Boolean(reset.value?.ok) && (await rows()) === 0, reset.text);
     const [b] = await sql`select role from users where id = ${barra.id}`;
     check("barra no se asciende a administrador", b.role === "barra");
 

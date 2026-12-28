@@ -194,7 +194,7 @@ export default function OrderBoard({
         {view === "ayuda" ? <HelpPanel user={user} /> : null}
         {kept.includes("contenido") ? (
           <div hidden={view !== "contenido"}>
-            <ContentEditor onDirty={setDraft} />
+            <ContentEditor canRestore={user.role === "admin"} onDirty={setDraft} />
           </div>
         ) : null}
         {kept.includes("descuentos") ? (

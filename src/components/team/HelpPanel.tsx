@@ -529,7 +529,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             <Warn title="Restaurar no es Descartar">
               <b>Restaurar</b> está al final de <b>Marca</b> y devuelve <b>toda</b> la página a los textos, precios y fotos de
               fábrica y borra todo lo que se haya publicado alguna vez. Sólo tiene sentido si se
-              rompió algo y no hay cómo arreglarlo. Pide confirmación, pero después no se puede
+              rompió algo y no hay cómo arreglarlo. Sólo lo puede hacer un administrador. Pide confirmación, pero después no se puede
               deshacer.
             </Warn>
 
