@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import VesselArt from "./VesselArt";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
-import { defaultOptions, firstSizeId, fromPrice, money, priceOf, sizesFor } from "@/lib/cart";
+import { defaultOptions, firstSizeId, money, saleFrom, salePrice, sizesFor } from "@/lib/cart";
+import DiscountTag from "./DiscountTag";
 import type { Product } from "@/lib/content";
 import { flyToCart } from "@/lib/fly";
 
@@ -26,6 +27,7 @@ export default function ProductCard({
   useEffect(() => () => clearTimeout(timer.current), []);
   const site = useSite();
   const { builderBases } = site;
+  const sale = saleFrom(p, site);
   return (
     <article
       // `@container`: el botón «Editar» decide si se muestra según el
@@ -34,7 +36,8 @@ export default function ProductCard({
     >
       {/* Altura fija aunque no haya etiqueta: si no, la foto de esa
           tarjeta sube y la fila queda desalineada. */}
-      <div className="flex min-h-7 items-start justify-between gap-2">
+      <div className="flex min-h-7 flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        {sale.discount && !p.soldOut ? <DiscountTag discount={sale.discount} /> : null}
         {p.soldOut ? (
           <span className="sticker" style={{ background: "#EFE4FF" }}>
             Agotado
@@ -105,12 +108,15 @@ export default function ProductCard({
             el botón de agregar se le montaba encima. Si aun así no cabe,
             el botón baja a su propia línea (`flex-wrap` + `ml-auto`). */}
         <span className="u-price min-w-0 text-[0.95rem] @[14rem]:text-lg @[18rem]:text-xl">
-          {sizesFor(p, site).length > 1 ? (
+          {sizesFor(p, site).length > 1 || sale.discount ? (
             <span className="u-mono block text-[0.55rem] leading-none text-ink/40">
-              desde
+              {sizesFor(p, site).length > 1 ? "desde " : null}
+              {sale.discount ? (
+                <s className="whitespace-nowrap tracking-normal text-ink/55">{money(sale.list)}</s>
+              ) : null}
             </span>
           ) : null}
-          {money(fromPrice(p, site))}
+          {money(sale.price)}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {/* Sólo si la carta tiene ≥ 16rem de contenido, que es lo que
@@ -136,7 +142,7 @@ export default function ProductCard({
                 productId: p.id,
                 name: p.name,
                 color: p.color,
-                basePrice: priceOf(p, firstSizeId(p, site), site),
+                basePrice: salePrice(p, firstSizeId(p, site), site).price,
                 options: defaultOptions(builderBases[0]?.name ?? "", firstSizeId(p, site)),
               });
             }}

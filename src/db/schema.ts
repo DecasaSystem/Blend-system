@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   doublePrecision,
   index,
   integer,
@@ -186,6 +187,26 @@ export const counters = pgTable("counters", {
 export const siteContent = pgTable("site_content", {
   id: text("id").primaryKey(),
   data: jsonb("data").$type<SiteContent>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: text("updated_by"),
+});
+
+/**
+ * Descuentos.
+ *
+ * Tabla aparte de `site_content` a propósito: el editor publica todo el
+ * contenido de una vez, y quien tuviera un borrador abierto borraría sin
+ * querer el descuento que otra persona acaba de crear.
+ */
+export const discounts = pgTable("discounts", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  percent: integer("percent").notNull(),
+  /** ¿Rebaja también los adicionales? */
+  withExtras: boolean("with_extras").notNull().default(false),
+  productIds: jsonb("product_ids").$type<string[]>().notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   updatedBy: text("updated_by"),
 });

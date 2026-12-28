@@ -649,6 +649,140 @@
   }
 }
 
+/* ---------- vista de equipo ----------
+   Aquí se trabaja, no se antoja: la misma tinta que la tienda, pero la letra
+   de ticket en mayúsculas se cambia por la de texto, que se lee de lejos. */
+
+.team {
+  /* Ancho de la columna de navegación y alto de la barra del teléfono. */
+  --team-side: 5.25rem;
+  --team-nav: calc(4rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 1024px) {
+  .team {
+    --team-nav: 0px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .team {
+    --team-side: 14.5rem;
+  }
+}
+
+/* El grano mezcla toda la pantalla en cada cuadro: en un tablero que se
+   repinta solo no aporta y sí pesa. */
+body:has(.team) .grain {
+  display: none;
+}
+
+@keyframes blend-view {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+@keyframes blend-fresh {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(255, 106, 26, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 9px rgba(255, 106, 26, 0.12);
+  }
+}
+
+@keyframes blend-nudge {
+  25% {
+    transform: translateX(-7px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@layer components {
+  .team .u-mono {
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    letter-spacing: 0;
+    text-transform: none;
+    line-height: 1.4;
+  }
+
+  .team-tab {
+    transition:
+      background-color 0.12s var(--ease-blend),
+      color 0.12s var(--ease-blend),
+      transform 0.12s var(--ease-blend);
+  }
+
+  .team-tab:active {
+    transform: scale(0.95);
+  }
+
+  /* Al cambiar de parte: entra de una, corto. Sin `transform` al terminar,
+     o las barras fijas de adentro dejarían de pegarse a la pantalla. */
+  .view-in {
+    animation: blend-view 0.16s var(--ease-blend) backwards;
+  }
+
+  .stamp-in {
+    animation: blend-stamp 0.2s var(--ease-pop) backwards;
+  }
+
+  .fresh {
+    animation:
+      blend-stamp 0.2s var(--ease-pop) backwards,
+      blend-fresh 1s ease-in-out 0.2s infinite;
+  }
+
+  .nudge {
+    animation: blend-nudge 0.22s ease-in-out;
+  }
+
+  /* Los pasos del login entran uno tras otro, como sellos: medio segundo en total. */
+  .step-in {
+    animation: blend-stamp 0.24s var(--ease-pop) backwards;
+  }
+
+  /* Cada paso del tablero apunta al que sigue. */
+  .step-arrow {
+    clip-path: polygon(
+      0 0,
+      calc(100% - 16px) 0,
+      100% 50%,
+      calc(100% - 16px) 100%,
+      0 100%,
+      16px 50%
+    );
+  }
+  .step-arrow.step-first {
+    clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%);
+  }
+
+  /* La barra de guardar, siempre a la vista: encima de la del teléfono y al
+     lado de la columna en PC. */
+  .team-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--team-nav);
+    z-index: 50;
+    border-top: 1.5px solid var(--color-ink);
+    background: var(--color-paper);
+    padding: 0.75rem 1rem;
+  }
+  @media (min-width: 1024px) {
+    .team-bar {
+      left: var(--team-side);
+      padding-inline: 2rem;
+    }
+  }
+}
+
 @layer components {
   .cup-fill {
     animation: blend-fill 2.8s var(--ease-blend) infinite;
@@ -880,7 +1014,12 @@
   .swap-in,
   .ink-drop,
   .check-draw,
-  .slide-progress {
+  .slide-progress,
+  .view-in,
+  .stamp-in,
+  .fresh,
+  .nudge,
+  .step-in {
     animation: none !important;
   }
   /* El vaso se queda a media altura: se lee "en marcha" sin moverse. */

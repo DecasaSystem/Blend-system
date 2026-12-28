@@ -7,10 +7,11 @@ import {
   builderSizes,
   firstSizeId,
   money,
-  priceOf,
+  salePrice,
   sizePrice,
   sizesFor,
 } from "./cart";
+import { discountFor } from "./discounts";
 
 /**
  * El asistente de la tienda: lo que sabe y lo que puede hacer.
@@ -67,7 +68,11 @@ export function buildInstructions(site: SiteContent, ctx: AssistantContext): str
     .map((p) => {
       // Sólo los tamaños en que se vende, con su precio (de la categoría o propio).
       const prices = sizesFor(p, site)
-        .map((s) => `${s.label.toLowerCase()} (${s.volume}) ${money(priceOf(p, s.id, site))}`)
+        .map((s) => {
+          const { price, list } = salePrice(p, s.id, site);
+          const before = price < list ? ` (antes ${money(list)})` : "";
+          return `${s.label.toLowerCase()} (${s.volume}) ${money(price)}${before}`;
+        })
         .join(" / ");
       const bits = [
         `id=${p.id}`,
@@ -78,6 +83,14 @@ export function buildInstructions(site: SiteContent, ctx: AssistantContext): str
         `«${p.tagline}»`,
       ];
       if (p.badge) bits.push(`etiqueta: ${p.badge}`);
+      const off = discountFor(p.id, site.discounts);
+      if (off) {
+        bits.push(
+          `CON DESCUENTO: ${off.percent} % (${off.name}), ya incluido en el precio; ${
+            off.withExtras ? "también rebaja los toppings" : "los toppings van a precio normal"
+          }`,
+        );
+      }
       if (p.soldOut) bits.push("AGOTADO hoy: no se puede pedir");
       const oferta = dailyIds.includes(p.id) ? dailyOffer[p.id] : null;
       if (oferta) {
@@ -321,7 +334,7 @@ export function resolveCall(
       const size = site.sizes.find((s) => s.id === sizeId);
       return {
         action: { name, productId: p.id, sizeId, qty },
-        output: `Hecho: ${qty}× ${p.name}${size ? ` ${size.label.toLowerCase()}` : ""} en el carrito, a ${money(priceOf(p, sizeId, site))} cada una.${
+        output: `Hecho: ${qty}× ${p.name}${size ? ` ${size.label.toLowerCase()}` : ""} en el carrito, a ${money(salePrice(p, sizeId, site).price)} cada una.${
           inShop ? "" : " El cliente estaba en otra página; se le llevó a la portada."
         }`,
       };

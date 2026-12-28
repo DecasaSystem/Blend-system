@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Hero from "@/components/Hero";
+import Discounts from "@/components/Discounts";
 import DailyBlends from "@/components/DailyBlends";
 import MenuTeaser from "@/components/MenuTeaser";
 import BlendBuilder from "@/components/BlendBuilder";
@@ -19,7 +20,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/",
 });
 
-/** La portada: lo de hoy, una muestra del menú y «Arma tu blend». */
+/** La portada: los descuentos, lo de hoy, una muestra del menú y «Arma tu blend». */
 export default async function Home() {
   const site = await publishedSite();
 
@@ -27,6 +28,7 @@ export default async function Home() {
     <>
       <MovedSections />
       <Hero />
+      <Discounts />
       <DailyBlends />
       <MenuTeaser />
       <BlendBuilder />

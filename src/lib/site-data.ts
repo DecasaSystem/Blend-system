@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { loadSiteContent } from "@/actions/content";
 import { db } from "@/db";
 import { siteContent, SITE_ROW_ID } from "@/db/schema";
+import { readDiscounts } from "./discounts-db";
 import { defaultSite, normalizeSite, SITE_TAG, type SiteContent } from "./site";
 
 /**
@@ -27,17 +28,18 @@ const readRow = unstable_cache(
       .from(siteContent)
       .where(eq(siteContent.id, SITE_ROW_ID))
       .limit(1);
-    return row?.data ?? null;
+    return { data: row?.data ?? null, discounts: await readDiscounts() };
   },
-  ["site-content"],
+  ["site-content-2"],
   { tags: [SITE_TAG], revalidate: 60 },
 );
 
 /** `cache`: dentro de una misma visita, el marco y la página comparten el resultado. */
 export const publishedSite = cache(async (): Promise<SiteContent> => {
   try {
-    const data = await readRow();
-    return data ? normalizeSite({ ...defaultSite(), ...data }) : defaultSite();
+    const { data, discounts } = await readRow();
+    const site = data ? normalizeSite({ ...defaultSite(), ...data }) : defaultSite();
+    return { ...site, discounts };
   } catch {
     // Un fallo no se guarda. La lectura directa ya sabe caer a los valores de fábrica.
     return loadSiteContent();

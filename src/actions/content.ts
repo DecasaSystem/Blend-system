@@ -4,6 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { siteContent, SITE_ROW_ID } from "@/db/schema";
+import { readDiscounts } from "@/lib/discounts-db";
 import { defaultSite, normalizeSite, SITE_TAG, type SiteContent } from "@/lib/site";
 import { requireStaff } from "@/lib/session";
 
@@ -27,6 +28,19 @@ async function tryLoadRow() {
 }
 
 export async function loadSiteContent(): Promise<SiteContent> {
+  const [site, discounts] = await Promise.all([
+    loadContent(),
+    // Sin descuentos la tienda sigue vendiendo. Al pagar no se cobra de más:
+    // el total no coincidiría con el que vio el cliente y se le avisa.
+    readDiscounts().catch((e) => {
+      console.error("[loadSiteContent] No se pudieron leer los descuentos:", e);
+      return [];
+    }),
+  ]);
+  return { ...site, discounts };
+}
+
+async function loadContent(): Promise<SiteContent> {
   const base = defaultSite();
   try {
     let row = await tryLoadRow();
@@ -47,8 +61,10 @@ export async function loadSiteContent(): Promise<SiteContent> {
   }
 }
 
-export async function saveSiteContent(data: SiteContent) {
+export async function saveSiteContent(content: SiteContent) {
   const user = await requireStaff();
+  // Los descuentos viven en su tabla: la copia que trae el editor puede ser vieja.
+  const data: SiteContent = { ...content, discounts: [] };
   console.log("[saveSiteContent] Guardando contenido, editado por:", user.email);
 
   const written = await db

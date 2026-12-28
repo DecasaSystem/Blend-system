@@ -66,7 +66,7 @@ export function Card({
     >
       <h3 className="text-[1.05rem] font-semibold leading-tight">{title}</h3>
       {hint ? (
-        <p className="u-mono mt-1 normal-case tracking-[0.01em] text-ink/40">{hint}</p>
+        <p className="u-mono mt-1 normal-case tracking-[0.01em] text-ink/60">{hint}</p>
       ) : null}
       <div className="mt-4">{children}</div>
     </section>
@@ -75,7 +75,7 @@ export function Card({
 
 export function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="u-mono grid place-items-center px-3 py-10 text-center normal-case tracking-[0.01em] text-ink/35">
+    <p className="u-mono grid place-items-center px-3 py-10 text-center normal-case tracking-[0.01em] text-ink/60">
       {children}
     </p>
   );
@@ -99,15 +99,15 @@ export function Tile({
 }) {
   return (
     <div className="rounded-2xl border-[1.5px] border-ink/15 bg-white p-4">
-      <p className="u-mono text-ink/45">{label}</p>
+      <p className="u-mono text-ink/60">{label}</p>
       {/* Cifras proporcionales: `tabular-nums` deja suelto un número grande. */}
       <p className="mt-1.5 text-[1.75rem] font-semibold leading-none">{value}</p>
       {delta === null || delta === undefined ? (
         hint ? (
-          <p className="u-mono mt-2 text-ink/35">{hint}</p>
+          <p className="u-mono mt-2 text-ink/60">{hint}</p>
         ) : null
       ) : (
-        <p className="u-mono mt-2 flex items-center gap-1.5 text-ink/45">
+        <p className="u-mono mt-2 flex items-center gap-1.5 text-ink/60">
           <span
             aria-hidden="true"
             className="inline-block h-2 w-2 rounded-full"
@@ -262,7 +262,7 @@ export function LineaVentas({ datos }: { datos: Punto[] }) {
         >
           {/* El valor manda; el día lo acompaña. */}
           <p className="text-[0.95rem] font-semibold leading-none">{money(punto.ventas)}</p>
-          <p className="u-mono mt-1 normal-case tracking-[0.01em] text-ink/45">
+          <p className="u-mono mt-1 normal-case tracking-[0.01em] text-ink/60">
             {punto.etiqueta} · {punto.pedidos} {punto.pedidos === 1 ? "pedido" : "pedidos"}
           </p>
         </div>
@@ -353,14 +353,14 @@ export function Columnas({ datos }: { datos: { hora: number; pedidos: number }[]
         {datos.map((d) => (
           <span
             key={d.hora}
-            className="u-mono min-w-0 flex-1 text-center text-[0.5rem] text-ink/35"
+            className="u-mono min-w-0 flex-1 text-center text-[0.5rem] text-ink/60"
           >
             {d.hora % 6 === 0 ? d.hora : ""}
           </span>
         ))}
       </div>
 
-      <p className="u-mono mt-2 normal-case tracking-[0.01em] text-ink/45">
+      <p className="u-mono mt-2 normal-case tracking-[0.01em] text-ink/60">
         {activo === null
           ? "Hora del día, de 0 a 23"
           : `${String(activo).padStart(2, "0")}:00 — ${datos[activo].pedidos} ${

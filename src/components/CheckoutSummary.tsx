@@ -3,9 +3,10 @@
 import { useState, useTransition } from "react";
 import { CupLoader } from "@/components/CupLoader";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Logo from "./Logo";
 import { useCart } from "./CartProvider";
-import { describe, money, MAX_QTY } from "@/lib/cart";
+import { describe, fullPrice, money, MAX_QTY } from "@/lib/cart";
 import { placeOrder } from "@/actions/orders";
 import { payWithCard } from "@/actions/checkout";
 import { useSite } from "./SiteProvider";
@@ -40,6 +41,7 @@ export default function CheckoutSummary({
     remove,
     clear,
     subtotal,
+    saved,
     delivery,
     total,
     count,
@@ -50,7 +52,8 @@ export default function CheckoutSummary({
     freeDelivery,
     missingForFree,
   } = useCart();
-  const { stores, sizes } = useSite();
+  const { stores, sizes, toppings } = useSite();
+  const router = useRouter();
 
   // Con cuenta, los datos vienen puestos: nadie debería reescribir su nombre
   // y su teléfono en cada pedido.
@@ -73,6 +76,12 @@ export default function CheckoutSummary({
   const [pending, startTransition] = useTransition();
 
   const store = stores.find((s) => s.id === storeId) ?? stores[0];
+
+  /** Si algo cambió mientras pedía, se trae lo publicado para que vea el total nuevo. */
+  const fail = (message: string) => {
+    setError(message);
+    router.refresh();
+  };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +107,7 @@ export default function CheckoutSummary({
       if (payOnline) {
         const res = await payWithCard(order);
         if ("error" in res) {
-          setError(res.error);
+          fail(res.error);
           return;
         }
         // El carrito se vacía al volver de la pasarela, no antes: si el pago
@@ -110,7 +119,7 @@ export default function CheckoutSummary({
       // "pendiente" ya es lo único que placeOrder acepta desde el navegador.
       const res = await placeOrder(order);
       if ("error" in res) {
-        setError(res.error);
+        fail(res.error);
         return;
       }
       setSent({ id: res.id, mode });
@@ -255,7 +264,14 @@ export default function CheckoutSummary({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-3">
                         <p className="text-lg font-medium leading-tight">{l.name}</p>
-                        <p className="u-mono shrink-0 text-base">{money(l.unitPrice * l.qty)}</p>
+                        <p className="u-mono shrink-0 text-right text-base">
+                          {fullPrice(l, toppings) > l.unitPrice ? (
+                            <s className="mr-2 text-[0.8rem] text-ink/45">
+                              {money(fullPrice(l, toppings) * l.qty)}
+                            </s>
+                          ) : null}
+                          {money(l.unitPrice * l.qty)}
+                        </p>
                       </div>
                       {l.offerLabel ? (
                         <p className="u-mono mt-1 text-matcha-deep">{l.offerLabel}</p>
@@ -305,6 +321,12 @@ export default function CheckoutSummary({
                 <dt>Subtotal</dt>
                 <dd>{money(subtotal)}</dd>
               </div>
+              {saved > 0 ? (
+                <div className="flex justify-between text-matcha-deep">
+                  <dt>Te ahorras</dt>
+                  <dd>{money(saved)}</dd>
+                </div>
+              ) : null}
               <div className="flex justify-between">
                 <dt>{mode === "envio" ? "Domicilio" : "Recoger en tienda"}</dt>
                 <dd>{delivery === 0 ? "Gratis" : money(delivery)}</dd>

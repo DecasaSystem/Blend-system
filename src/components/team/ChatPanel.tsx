@@ -11,6 +11,7 @@ import {
 } from "@/actions/chat";
 import { formatClock } from "@/lib/orders";
 import { reloadIfStale } from "./useOrders";
+import PanelHead from "./PanelHead";
 
 /**
  * El chat visto desde la barra.
@@ -90,27 +91,30 @@ export default function ChatPanel() {
     loadList();
   };
 
+  const waiting = (chats ?? []).filter((c) => c.awaiting).length;
+
   // Primero los que esperan respuesta, luego por recencia.
   const sorted = (chats ?? [])
     .slice()
     .sort((a, b) => Number(b.awaiting) - Number(a.awaiting) || b.lastMessageAt - a.lastMessageAt);
 
   return (
-    <div className="pb-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="u-display text-3xl">Chat con clientes</h2>
-        <p className="u-mono ml-auto text-ink/45">
-          {chats ? `${chats.filter((c) => c.awaiting).length} esperando respuesta` : ""}
-        </p>
+    <div className="view-in">
+      <div className={activeId ? "hidden lg:block" : ""}>
+        <PanelHead title="Chat">
+          {waiting > 0
+            ? `${waiting === 1 ? "Un cliente espera" : `${waiting} clientes esperan`} respuesta. Van primero en la lista, con borde naranja.`
+            : "Los clientes te escriben desde la tienda. Elige una conversación para contestar."}
+        </PanelHead>
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+      <div className={`mt-6 grid gap-4 ${sorted.length > 0 ? "lg:grid-cols-[340px_minmax(0,1fr)]" : ""}`}>
         {/* Lista */}
         <div className={`${activeId ? "hidden lg:block" : ""}`}>
           {chats === null ? (
             <CupLoader size={56} label="Cargando…" className="py-10" />
           ) : sorted.length === 0 ? (
-            <p className="u-mono rounded-2xl border-[1.5px] border-dashed border-ink/15 px-4 py-10 text-center normal-case tracking-[0.01em] text-ink/40">
+            <p className="rounded-[22px] border-[1.5px] border-dashed border-ink/25 px-4 py-14 text-center text-ink/70">
               Nadie ha escrito todavía. Los clientes con cuenta pueden hacerlo desde la burbuja de
               la tienda.
             </p>
@@ -131,7 +135,7 @@ export default function ChatPanel() {
                   >
                     <div className="flex items-baseline justify-between gap-2">
                       <p className="truncate font-semibold">{c.customerName}</p>
-                      <span className={`u-mono shrink-0 ${c.id === activeId ? "text-paper/50" : "text-ink/40"}`}>
+                      <span className={`u-mono shrink-0 ${c.id === activeId ? "text-paper/50" : "text-ink/60"}`}>
                         {formatClock(c.lastMessageAt)}
                       </span>
                     </div>
@@ -154,14 +158,14 @@ export default function ChatPanel() {
 
         {/* Hilo */}
         <div className={`${activeId ? "" : "hidden lg:block"}`}>
-          {!active ? (
-            <p className="u-mono hidden rounded-[22px] border-[1.5px] border-dashed border-ink/15 px-4 py-16 text-center normal-case tracking-[0.01em] text-ink/40 lg:block">
+          {sorted.length === 0 ? null : !active ? (
+            <p className="u-mono hidden rounded-[22px] border-[1.5px] border-dashed border-ink/15 px-4 py-16 text-center normal-case tracking-[0.01em] text-ink/60 lg:block">
               Elige una conversación.
             </p>
           ) : (
             <section
               className="flex flex-col overflow-hidden rounded-[22px] border-[1.5px] border-ink bg-white"
-              style={{ height: "min(40rem, calc(100dvh - 12rem))" }}
+              style={{ height: "min(46rem, calc(100dvh - var(--team-nav) - 3.5rem))" }}
             >
               <header className="flex items-center gap-3 border-b-[1.5px] border-ink/12 px-4 py-3">
                 <button
@@ -174,9 +178,9 @@ export default function ChatPanel() {
                 </button>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold leading-tight">{active.customerName}</p>
-                  <p className="u-mono truncate normal-case tracking-[0.01em] text-ink/45">
+                  <p className="u-mono truncate normal-case tracking-[0.01em] text-ink/60">
                     {active.customerEmail}
-                    {active.customerPhone ? ` · ${active.customerPhone}` : ""}
+                    {active.customerPhone ? `, ${active.customerPhone}` : ""}
                   </p>
                 </div>
                 {active.customerPhone ? (
@@ -208,8 +212,8 @@ export default function ChatPanel() {
                         >
                           {m.body}
                         </div>
-                        <span className="u-mono mt-1 text-ink/35">
-                          {m.senderName} · {formatClock(m.createdAt)}
+                        <span className="u-mono mt-1 text-ink/60">
+                          {m.senderName}, {formatClock(m.createdAt)}
                         </span>
                       </li>
                     ))}
@@ -242,7 +246,7 @@ export default function ChatPanel() {
                     }}
                     rows={1}
                     maxLength={1000}
-                    placeholder={`Responder a ${active.customerName.split(" ")[0]}… (Enter envía, Shift+Enter salta de línea)`}
+                    placeholder={`Responder a ${active.customerName.split(" ")[0]}…`}
                     aria-label="Respuesta"
                     className="input max-h-40 min-h-11 flex-1 resize-none rounded-2xl py-2.5"
                   />

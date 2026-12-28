@@ -5,6 +5,7 @@ import { CupLoader } from "@/components/CupLoader";
 import { listContactMessages, setContactHandled } from "@/actions/contact";
 import type { ContactMessage } from "@/lib/contact";
 import { reloadIfStale } from "./useOrders";
+import PanelHead from "./PanelHead";
 
 /**
  * Lo que llega por el formulario de /contacto.
@@ -66,13 +67,12 @@ export default function MessagesPanel({ onChange }: { onChange: (pending: number
   const handled = (list ?? []).filter((m) => m.handledAt);
 
   return (
-    <div className="pb-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="u-display text-3xl">Mensajes de contacto</h2>
-        <p className="u-mono ml-auto text-ink/45">
-          {list ? `${pending.length} por atender` : ""}
-        </p>
-      </div>
+    <div className="view-in">
+      <PanelHead title="Mensajes">
+        {pending.length > 0
+          ? `${pending.length} por atender. Contesta por correo o teléfono y toca «Marcar atendido» para que nadie más lo repita.`
+          : "Aquí llega lo que escriben en la página de contacto: eventos, pedidos grandes, trabajo."}
+      </PanelHead>
       {error ? (
         <p className="mt-3 text-mango-deep" role="alert">
           {error}
@@ -86,7 +86,7 @@ export default function MessagesPanel({ onChange }: { onChange: (pending: number
       ) : (
         <>
           {pending.length === 0 ? (
-            <p className="mt-5 rounded-2xl border-[1.5px] border-dashed border-ink/15 px-4 py-10 text-center text-ink/50">
+            <p className="mt-5 rounded-2xl border-[1.5px] border-dashed border-ink/15 px-4 py-10 text-center text-ink/60">
               {handled.length > 0
                 ? "Todo atendido. Los mensajes nuevos aparecen aquí solos."
                 : "Nadie ha escrito todavía. Aquí llega lo que manden desde la página de contacto."}
@@ -101,7 +101,7 @@ export default function MessagesPanel({ onChange }: { onChange: (pending: number
 
           {handled.length > 0 ? (
             <details className="mt-8">
-              <summary className="u-mono min-h-11 cursor-pointer py-3 text-ink/55">
+              <summary className="u-mono min-h-11 cursor-pointer py-3 text-ink/65">
                 Atendidos ({handled.length})
               </summary>
               <ul className="mt-2 grid gap-3">
@@ -138,7 +138,7 @@ function Message({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="min-w-0 break-words text-lg font-semibold">{m.name}</p>
-        <p className="u-mono text-ink/45">{when(m.createdAt)}</p>
+        <p className="u-mono text-ink/60">{when(m.createdAt)}</p>
       </div>
       <p className="mt-0.5 flex flex-wrap gap-x-4 text-[0.95rem] text-ink/60">
         <span className="min-w-0 break-all">{m.email}</span>
@@ -153,7 +153,7 @@ function Message({
             <button type="button" disabled={busy} onClick={() => onMark(m, false)} className={quiet}>
               Volver a pendientes
             </button>
-            <p className="text-sm text-ink/45">Lo atendió {m.handledBy}</p>
+            <p className="text-sm text-ink/60">Lo atendió {m.handledBy}</p>
           </>
         ) : (
           <>

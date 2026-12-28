@@ -5,10 +5,11 @@ import { useSearchParams } from "next/navigation";
 import ProductCard from "./ProductCard";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
-import { fromPrice } from "@/lib/cart";
+import { saleFrom } from "@/lib/cart";
+import { discountFor } from "@/lib/discounts";
 import type { Product } from "@/lib/content";
 import { recommendedProducts } from "@/lib/recommended";
-import { categoryHref } from "@/lib/routes";
+import { categoryHref, ON_SALE } from "@/lib/routes";
 import { buildIndex, completions, searchMenu, suggestions } from "@/lib/search";
 
 /**
@@ -29,7 +30,12 @@ export default function MenuSection() {
    * desde la portada o el pie, compartir, y sigue ahí al recargar.
    */
   const wanted = useSearchParams().get("cat");
-  const cat = categories.some((c) => c.id === wanted) ? (wanted as string) : "todo";
+  const onSale = useMemo(
+    () => products.filter((p) => discountFor(p.id, site.discounts)),
+    [products, site.discounts],
+  );
+  const known = wanted === ON_SALE ? onSale.length > 0 : categories.some((c) => c.id === wanted);
+  const cat = known ? (wanted as string) : "todo";
   /** Marca fija justo antes de los filtros: a dónde se vuelve al cambiar de página. */
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +46,7 @@ export default function MenuSection() {
   const deferred = useDeferredValue(query);
   const searching = deferred.trim().length > 0;
   const index = useMemo(
-    () => buildIndex(products, categories, (p) => fromPrice(p, site)),
+    () => buildIndex(products, categories, (p) => saleFrom(p, site).price),
     [products, categories, site],
   );
   const result = useMemo(() => searchMenu(index, deferred), [index, deferred]);
@@ -58,7 +64,9 @@ export default function MenuSection() {
     ? result.products
     : cat === "todo"
       ? products
-      : products.filter((p) => p.category === cat);
+      : cat === ON_SALE
+        ? onSale
+        : products.filter((p) => p.category === cat);
   const active = categories.find((c) => c.id === cat);
   const pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
   // Si el equipo quita productos con la página abierta, no quedarse en una página vacía.
@@ -105,7 +113,9 @@ export default function MenuSection() {
 
   const trimmed = deferred.trim();
   const status = !searching
-    ? (active?.note ?? "Fruta congelada, nunca hielo")
+    ? cat === ON_SALE
+      ? "El precio ya trae el descuento"
+      : (active?.note ?? "Fruta congelada, nunca hielo")
     : result.products.length === 0
       ? `Nada con «${trimmed}»`
       : result.partial
@@ -133,6 +143,18 @@ export default function MenuSection() {
               <FilterPill active={!searching && cat === "todo"} onClick={() => setCat("todo")}>
                 Todo <span className="opacity-50">{products.length}</span>
               </FilterPill>
+              {onSale.length > 0 ? (
+                <FilterPill
+                  active={!searching && cat === ON_SALE}
+                  onClick={() => setCat(ON_SALE)}
+                >
+                  <span
+                    className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-mango"
+                    aria-hidden="true"
+                  />
+                  Con descuento <span className="opacity-50">{onSale.length}</span>
+                </FilterPill>
+              ) : null}
               {categories.map((c) => {
                 const n = products.filter((p) => p.category === c.id).length;
                 return (

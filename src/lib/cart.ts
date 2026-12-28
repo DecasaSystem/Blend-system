@@ -1,5 +1,6 @@
 import type { Product, BuilderConfig, Category, Pricing, Size } from "./content";
 import type { SiteContent, Topping } from "./site";
+import { cut, discountFor, discountLabel, type Discount } from "./discounts";
 
 /**
  * Modelo del pedido. Un solo lugar calcula precios y arma la etiqueta que
@@ -41,7 +42,7 @@ export type CartLine = {
   unitPrice: number;
   /** Precio del producto antes de opciones. Con oferta del día, el rebajado. */
   basePrice: number;
-  /** Precio de lista, solo para tachar cuando hay oferta. */
+  /** Precio de lista, solo para tachar cuando hay oferta o descuento. */
   listPrice?: number;
   qty: number;
   /**
@@ -51,6 +52,7 @@ export type CartLine = {
   options?: LineOptions;
   /** Base y luego ingredientes elegidos en "Arma tu blend". */
   custom?: string[];
+  /** «Precio del día» o el nombre del descuento: por qué cuesta menos. */
   offerLabel?: string;
   /** Tope de unidades cuando queda poco inventario. */
   maxQty?: number;
@@ -61,6 +63,9 @@ export type CartLine = {
 export type DeliveryMode = "envio" | "recoger";
 
 export const MAX_QTY = 20;
+
+/** `productId` de un adicional que se pide suelto; cuál es va en `keySuffix`. */
+export const LOOSE_TOPPING = "topping";
 
 export const defaultOptions = (base: string, size: string): LineOptions => ({
   size,
@@ -151,6 +156,59 @@ export function fromPrice(product: Priced, ctx: PriceCtx): number {
   return all.length > 0 ? Math.min(...all) : 0;
 }
 
+/* ------------------------------------------------------------------
+   Descuentos: la cuenta que ven la tienda, el quiosco y el asistente, y la
+   que cobra el servidor.
+------------------------------------------------------------------ */
+
+/** Lo que hace falta para vender: los precios y los descuentos prendidos. */
+export type SellCtx = PriceCtx & { discounts: Discount[] };
+
+export type Sale = {
+  /** Lo que se cobra por la bebida, sin adicionales. */
+  price: number;
+  /** Lo que costaría sin descuento. Igual a `price` si no tiene. */
+  list: number;
+  discount: Discount | null;
+};
+
+const saleOf = (productId: string, list: number, ctx: SellCtx): Sale => {
+  const discount = discountFor(productId, ctx.discounts);
+  return { price: discount ? cut(list, discount.percent) : list, list, discount };
+};
+
+/** El precio de venta de una bebida en un tamaño, con su descuento si tiene. */
+export const salePrice = (
+  product: Priced & { id: string },
+  sizeId: string | undefined,
+  ctx: SellCtx,
+) => saleOf(product.id, priceOf(product, sizeId, ctx), ctx);
+
+/** Lo mismo para el precio «desde» que anuncian las tarjetas. */
+export const saleFrom = (product: Priced & { id: string }, ctx: SellCtx) =>
+  saleOf(product.id, fromPrice(product, ctx), ctx);
+
+/** Lo que cuesta un adicional puesto en esa bebida. */
+export const extraPrice = (price: number, discount: Discount | null) =>
+  discount?.withExtras ? cut(price, discount.percent) : price;
+
+/** Los adicionales con el precio que tienen en esa bebida. */
+export const extrasFor = (toppings: Topping[], discount: Discount | null): Topping[] =>
+  discount?.withExtras
+    ? toppings.map((t) => ({ ...t, price: extraPrice(t.price, discount) }))
+    : toppings;
+
+/** Lo que valdría una unidad de la línea sin oferta ni descuento. */
+export function fullPrice(line: CartLine, toppings: Topping[]) {
+  return line.listPrice === undefined
+    ? line.unitPrice
+    : unitPrice(line.listPrice, line.options, toppings);
+}
+
+/** Lo que se ahorra el pedido entero. Nunca negativo: una «oferta» mal puesta no ahorra. */
+export const savings = (lines: CartLine[], toppings: Topping[]) =>
+  lines.reduce((n, l) => n + l.qty * Math.max(0, fullPrice(l, toppings) - l.unitPrice), 0);
+
 /**
  * Precio unitario.
  *
@@ -201,12 +259,14 @@ export function badOffers(site: {
   products: Product[];
   dailyIds: string[];
   dailyOffer: Record<string, { price: number }>;
+  discounts: Discount[];
 }) {
   return [...new Set(site.dailyIds)].flatMap((id) => {
     const product = site.products.find((p) => p.id === id);
     const offer = site.dailyOffer[id];
     if (!product || !offer) return [];
-    const normal = offerListPrice(product, site);
+    // Con descuento prendido, lo que cuesta en el menú es menos que su lista.
+    const normal = salePrice(product, firstSizeId(product, site), site).price;
     // Sin precio normal no hay con qué comparar: ese aviso es otro.
     return normal > 0 && offer.price >= normal ? [{ id, over: offer.price - normal, normal }] : [];
   });
@@ -391,6 +451,24 @@ export function repriceLines(
       continue;
     }
 
+    // Un adicional suelto, de «¿Le sumamos algo?» en el carrito: no es un
+    // producto del menú, y buscarlo ahí dejaba sin poder pagar a quien lo sumó.
+    if (line.productId === LOOSE_TOPPING) {
+      const topping = site.toppings.find((t) => t.name === line.keySuffix);
+      if (!topping) return { error: `«${line.name}» ya no está disponible.` };
+      out.push({
+        ...line,
+        name: topping.name,
+        options: undefined,
+        basePrice: topping.price,
+        unitPrice: topping.price,
+        listPrice: undefined,
+        offerLabel: undefined,
+        qty: Math.min(qty, MAX_QTY),
+      });
+      continue;
+    }
+
     // Todo lo que se vende vive en el catálogo: el quiosco sólo elige qué
     // mostrar, no crea productos aparte.
     const product = site.products.find((p) => p.id === line.productId);
@@ -420,23 +498,41 @@ export function repriceLines(
     if (lista === null) {
       return { error: `«${product.name}» ya no se vende en ese tamaño. Elígelo de nuevo.` };
     }
-    const basePrice = offerValid ? offerPriceOf(product, offer.price, options?.size, site) : lista;
+    // La oferta del día y el descuento no se suman: la del día ya es un precio rebajado.
+    const { price, discount } = offerValid
+      ? { price: offerPriceOf(product, offer.price, options?.size, site), discount: null }
+      : salePrice(product, options?.size, site);
 
     out.push({
       ...line,
       name: product.name,
       color: product.color,
       options,
-      basePrice,
-      listPrice: offerValid ? lista : undefined,
-      offerLabel: offerValid ? "Precio del día" : undefined,
+      basePrice: price,
+      listPrice: offerValid || discount ? lista : undefined,
+      offerLabel: offerValid ? "Precio del día" : discount ? discountLabel(discount) : undefined,
       maxQty: offerValid ? offer.left : undefined,
-      unitPrice: unitPrice(basePrice, options, site.toppings),
+      unitPrice: unitPrice(price, options, extrasFor(site.toppings, discount)),
       qty: Math.min(qty, cap),
     });
   }
 
   return { lines: out };
+}
+
+/**
+ * El carrito con los precios de ahora mismo.
+ *
+ * Las líneas se guardan en el navegador y pueden tener días: si el equipo
+ * prende o apaga un descuento, o cambia un precio, aquí se ponen al día con la
+ * misma cuenta del cobro. Una que ya no se puede vender se deja como estaba: el
+ * motivo lo dice el servidor al pagar.
+ */
+export function refreshLines(lines: CartLine[], site: SiteContent): CartLine[] {
+  return lines.map((line) => {
+    const res = repriceLines([line], site);
+    return "error" in res ? line : res.lines[0];
+  });
 }
 
 export function totals(lines: CartLine[], mode: DeliveryMode, pricing: Pricing) {

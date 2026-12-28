@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { CupLoader } from "@/components/CupLoader";
+import PanelHead from "../PanelHead";
 import { Barras, Card, Columnas, Empty, LineaVentas, Reparto, Tile } from "./charts";
 import { loadStats, type Fila, type Stats } from "@/actions/stats";
 import { money } from "@/lib/cart";
@@ -49,7 +50,7 @@ function construirCsv(stats: Stats) {
     [
       ["Ventas", String(stats.resumen.ventas)],
       ["Pedidos", String(stats.resumen.pedidos)],
-      ["Ticket promedio", String(stats.resumen.ticket)],
+      ["Promedio por pedido", String(stats.resumen.ticket)],
       ["Bebidas servidas", String(stats.resumen.unidades)],
     ],
     [[""], ["Ventas por día"], ["Día", "Ventas", "Pedidos"]],
@@ -121,9 +122,12 @@ export default function StatsPanel() {
   const r = stats.resumen;
 
   return (
-    <div>
+    <div className="view-in">
+      <PanelHead title="Métricas">
+        Cuánto se vendió, qué y a qué hora. Cambia el periodo y todo se recalcula.
+      </PanelHead>
       {/* Una sola fila de filtros, encima de todo lo que afecta */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2">
         <div
           className="flex items-center gap-1 rounded-full border-[1.5px] border-ink p-1"
           role="tablist"
@@ -136,7 +140,7 @@ export default function StatsPanel() {
               aria-selected={dias === v.dias}
               onClick={() => setDias(v.dias)}
               className={`u-mono min-h-9 rounded-full px-3.5 transition-colors ${
-                dias === v.dias ? "bg-ink text-paper" : "text-ink/55"
+                dias === v.dias ? "bg-ink text-paper" : "text-ink/65"
               }`}
             >
               {v.label}
@@ -164,14 +168,14 @@ export default function StatsPanel() {
           Descargar CSV
         </button>
 
-        <p className="u-mono ml-auto normal-case tracking-[0.01em] text-ink/40">
+        <p className="u-mono ml-auto normal-case tracking-[0.01em] text-ink/60">
           Sin contar los pedidos que esperan pago
         </p>
       </div>
 
       <div className={cargando ? "opacity-50 transition-opacity" : "transition-opacity"}>
         {stats.vacio ? (
-          <p className="u-mono mt-16 text-center normal-case tracking-[0.01em] text-ink/35">
+          <p className="u-mono mt-16 text-center normal-case tracking-[0.01em] text-ink/60">
             No hay pedidos en este periodo. Prueba con un rango más largo.
           </p>
         ) : (
@@ -189,7 +193,7 @@ export default function StatsPanel() {
                 value={String(r.pedidos)}
                 delta={delta(r.pedidos, r.pedidosAntes)}
               />
-              <Tile label="Ticket promedio" value={money(r.ticket)} hint="Ventas entre pedidos" />
+              <Tile label="Promedio por pedido" value={money(r.ticket)} hint="Ventas entre pedidos" />
               <Tile
                 label="Bebidas servidas"
                 value={String(r.unidades)}
@@ -356,7 +360,7 @@ function Tabla({
                   <th
                     key={c}
                     scope="col"
-                    className={`u-mono pb-2 font-medium text-ink/40 ${i ? "text-right" : ""}`}
+                    className={`u-mono pb-2 font-medium text-ink/60 ${i ? "text-right" : ""}`}
                   >
                     {c}
                   </th>

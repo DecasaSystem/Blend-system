@@ -1,3 +1,4 @@
+import type { Discount } from "./discounts";
 import {
   brand,
   builder,
@@ -66,6 +67,11 @@ export type SiteContent = {
   rewards: typeof rewards;
   faqs: Faq[];
   kiosk: KioskConfig;
+  /**
+   * Los descuentos viajan con el contenido para que quien ponga un precio los
+   * tenga a mano, pero no se guardan con él: tienen su propia tabla.
+   */
+  discounts: Discount[];
 };
 
 /** Etiqueta de la caché del contenido publicado (ver `site-data.ts`). */
@@ -74,6 +80,7 @@ export const SITE_TAG = "site-content";
 /** Copia profunda de los valores de fábrica: nadie debe mutarlos. */
 export function defaultSite(): SiteContent {
   return structuredClone({
+    discounts: [],
     brand,
     marquee,
     slides,

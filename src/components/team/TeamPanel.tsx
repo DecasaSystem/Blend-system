@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { CupLoader } from "@/components/CupLoader";
+import PanelHead from "./PanelHead";
 import {
   changeMemberRole,
   createMember,
@@ -83,30 +84,36 @@ export default function TeamPanel({ user }: { user: SessionUser }) {
 
   if (user.role !== "admin") {
     return (
-      <p className="u-mono py-16 text-center normal-case tracking-[0.01em] text-ink/40">
+      <p className="u-mono py-16 text-center normal-case tracking-[0.01em] text-ink/60">
         Sólo un administrador puede ver las cuentas del equipo.
       </p>
     );
   }
 
   return (
-    <div className="pb-10">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="u-display text-3xl">Cuentas del equipo</h2>
-        <button
-          type="button"
-          onClick={() => setAbriendo((v) => !v)}
-          className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/25 px-3.5 text-ink/60 transition-colors hover:border-ink hover:text-ink"
-        >
-          {abriendo ? "Cancelar" : "+ Añadir cuenta"}
-        </button>
-        <p className="u-mono ml-auto min-w-0 normal-case tracking-[0.01em]">
+    <div className="view-in">
+      <PanelHead
+        title="Cuentas"
+        action={
+          <button
+            type="button"
+            onClick={() => setAbriendo((v) => !v)}
+            className={`btn ${abriendo ? "btn-paper" : "btn-mango"}`}
+          >
+            {abriendo ? "Cancelar" : "+ Añadir cuenta"}
+          </button>
+        }
+      >
+        Quién entra a esta vista y qué puede hacer. Cada persona con su propia cuenta.
+      </PanelHead>
+      <div>
+        <p aria-live="polite" className="mt-3 min-h-6 font-medium">
           {error ? (
             <span className="text-mango-deep">{error}</span>
           ) : flash ? (
             <span className="text-matcha-deep">{flash}</span>
           ) : pendiente ? (
-            <span className="inline-flex items-center gap-1.5 text-ink/40">
+            <span className="inline-flex items-center gap-1.5 text-ink/60">
               <CupLoader /> Un momento…
             </span>
           ) : null}
@@ -141,7 +148,7 @@ export default function TeamPanel({ user }: { user: SessionUser }) {
         </ul>
       )}
 
-      <p className="u-mono mt-6 normal-case tracking-[0.01em] text-ink/35">
+      <p className="u-mono mt-6 normal-case tracking-[0.01em] text-ink/60">
         Las contraseñas no se pueden consultar: en la base sólo queda su hash. Si alguien la olvida,
         escríbele una nueva aquí.
       </p>
@@ -212,7 +219,7 @@ function Quiosco() {
   return (
     <section className="mt-10 border-t-[1.5px] border-ink/15 pt-8">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="u-display text-3xl">Autopedido del mostrador</h2>
+        <h2 className="u-display text-[1.7rem]">Autopedido del mostrador</h2>
         {estado ? (
           <span
             className="u-mono rounded-full px-3 py-1"
@@ -263,7 +270,7 @@ function Quiosco() {
       </div>
 
       {estado && !estado.activo ? (
-        <p className="u-mono mt-3 normal-case tracking-[0.01em] text-ink/50">
+        <p className="u-mono mt-3 normal-case tracking-[0.01em] text-ink/60">
           Sin clave, la tablet dirá que el autopedido no está activado, aunque la pantalla esté
           encendida en «Contenido → Quiosco». Ponle una clave abajo: eso es lo que lo activa.
         </p>
@@ -310,7 +317,7 @@ function Quiosco() {
                 correr(disableKiosk);
               }
             }}
-            className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/45 transition-colors hover:border-mango-deep hover:text-mango-deep"
+            className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
           >
             Apagar
           </button>
@@ -326,7 +333,7 @@ function Quiosco() {
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{p.label}</p>
-                <p className="u-mono text-ink/40">
+                <p className="u-mono text-ink/60">
                   Conectada el {fecha(p.createdAt)} · último pedido:{" "}
                   {p.lastSeenAt ? fecha(p.lastSeenAt) : "ninguno todavía"}
                 </p>
@@ -334,7 +341,7 @@ function Quiosco() {
               <button
                 type="button"
                 onClick={() => correr(() => revokeKiosk(p.id))}
-                className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/45 transition-colors hover:border-mango-deep hover:text-mango-deep"
+                className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
               >
                 Desconectar
               </button>
@@ -342,7 +349,7 @@ function Quiosco() {
           ))}
         </ul>
       ) : estado?.activo ? (
-        <p className="u-mono mt-5 normal-case tracking-[0.01em] text-ink/35">
+        <p className="u-mono mt-5 normal-case tracking-[0.01em] text-ink/60">
           Ninguna pantalla conectada todavía. Abre /quiosco en la tablet y escribe la clave.
         </p>
       ) : null}
@@ -467,10 +474,10 @@ function Miembro({
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">
             {m.name}
-            {esYo ? <span className="u-mono ml-2 text-ink/40">tú</span> : null}
+            {esYo ? <span className="u-mono ml-2 text-ink/60">tú</span> : null}
           </p>
-          <p className="u-mono truncate normal-case tracking-[0.01em] text-ink/50">{m.email}</p>
-          <p className="u-mono mt-1 text-ink/35">
+          <p className="u-mono truncate normal-case tracking-[0.01em] text-ink/60">{m.email}</p>
+          <p className="u-mono mt-1 text-ink/60">
             Último acceso: {fecha(m.lastLoginAt)}
             {m.sesiones > 0 ? ` · ${m.sesiones} ${m.sesiones === 1 ? "sesión" : "sesiones"}` : ""}
           </p>
@@ -513,7 +520,7 @@ function Miembro({
               onClick={() => {
                 if (confirm(`¿Borrar la cuenta de ${m.email}? No se puede deshacer.`)) onBorrar();
               }}
-              className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/45 transition-colors hover:border-mango-deep hover:text-mango-deep"
+              className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
             >
               Eliminar
             </button>
@@ -564,9 +571,9 @@ function Campo({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
       {children}
-      {hint ? <span className="u-mono mt-1 block text-ink/35">{hint}</span> : null}
+      {hint ? <span className="u-mono mt-1 block text-ink/60">{hint}</span> : null}
     </label>
   );
 }

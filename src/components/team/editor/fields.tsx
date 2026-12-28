@@ -15,7 +15,7 @@ import { isVideoUrl, mediaUrl } from "@/lib/media";
  */
 export function Row({ children, cols = 2 }: { children: React.ReactNode; cols?: 1 | 2 | 3 }) {
   const map = { 1: "", 2: "sm:grid-cols-2", 3: "sm:grid-cols-2 lg:grid-cols-3" } as const;
-  return <div className={`grid gap-3 ${map[cols]}`}>{children}</div>;
+  return <div className={`grid grid-cols-1 gap-3 ${map[cols]}`}>{children}</div>;
 }
 
 export function Text({
@@ -33,14 +33,14 @@ export function Text({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className="input rounded-2xl"
       />
-      {hint ? <span className="u-mono mt-1 block text-ink/35">{hint}</span> : null}
+      {hint ? <span className="u-mono mt-1 block text-ink/60">{hint}</span> : null}
     </label>
   );
 }
@@ -60,7 +60,7 @@ export function Area({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
       <textarea
         value={value}
         rows={rows}
@@ -89,7 +89,7 @@ export function Num({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">
+      <span className="u-mono mb-1.5 block text-ink/60">
         {label}
         {suffix ? ` (${suffix})` : ""}
       </span>
@@ -150,7 +150,7 @@ function MoneyInput({
   return (
     <span className="relative block">
       <span
-        className="u-mono pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/40"
+        className="u-mono pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/60"
         aria-hidden="true"
       >
         $
@@ -189,7 +189,7 @@ export function Money({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">
+      <span className="u-mono mb-1.5 block text-ink/60">
         {label}
         {suffix ? ` (${suffix})` : ""}
       </span>
@@ -215,7 +215,7 @@ export function MaybeMoney({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
       <MoneyInput value={value} onChange={onChange} placeholder={placeholder} />
     </label>
   );
@@ -243,7 +243,7 @@ export function Range({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 flex items-center justify-between text-ink/45">
+      <span className="u-mono mb-1.5 flex items-center justify-between text-ink/60">
         <span>{label}</span>
         <span className="text-ink/70">
           {value}
@@ -259,7 +259,7 @@ export function Range({
         onChange={(e) => onChange(Number(e.target.value))}
         className="h-11 w-full cursor-pointer accent-[var(--color-ube)]"
       />
-      {hint ? <span className="u-mono block text-ink/35">{hint}</span> : null}
+      {hint ? <span className="u-mono block text-ink/60">{hint}</span> : null}
     </label>
   );
 }
@@ -277,7 +277,7 @@ export function Select({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -304,7 +304,7 @@ export function Color({
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
       <div className="flex items-center gap-2">
         <input
           type="color"
@@ -379,7 +379,7 @@ export function StringList({
 }) {
   return (
     <div>
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
       <div className="grid gap-2">
         {values.map((v, i) => (
           <div key={i} className="flex gap-2">
@@ -392,7 +392,7 @@ export function StringList({
             <button
               type="button"
               onClick={() => onChange(values.filter((_, j) => j !== i))}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/50 transition-colors hover:border-mango-deep hover:text-mango-deep"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
               aria-label={`Quitar ${v || "elemento"}`}
             >
               ×
@@ -403,7 +403,7 @@ export function StringList({
       <button
         type="button"
         onClick={() => onChange([...values, ""])}
-        className="u-mono mt-2 min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/55 transition-colors hover:border-ink hover:text-ink"
+        className="u-mono mt-2 min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/65 transition-colors hover:border-ink hover:text-ink"
       >
         + {addLabel}
       </button>
@@ -505,18 +505,18 @@ export function Media({
 
   return (
     <div>
-      <span className="u-mono mb-1.5 block text-ink/45">{label}</span>
+      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
 
       {value ? (
         <div className="mb-2 flex items-center gap-3 rounded-2xl border-[1.5px] border-ink/15 bg-white p-2">
           <Preview src={value} />
-          <p className="u-mono min-w-0 flex-1 truncate normal-case tracking-[0.01em] text-ink/50">
+          <p className="u-mono min-w-0 flex-1 truncate normal-case tracking-[0.01em] text-ink/60">
             {isData ? "Foto antigua (guardada en la base)" : value}
           </p>
           <button
             type="button"
             onClick={() => onChange(undefined)}
-            className="u-mono min-h-11 shrink-0 rounded-full border-[1.5px] border-ink/20 px-3 text-ink/50 transition-colors hover:border-mango-deep hover:text-mango-deep"
+            className="u-mono min-h-11 shrink-0 rounded-full border-[1.5px] border-ink/20 px-3 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
           >
             Quitar
           </button>
@@ -567,7 +567,7 @@ export function Media({
         </div>
       ) : null}
 
-      <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/35">
+      <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/60">
         {canUpload === false
           ? "Sin Cloudinary configurado: por ahora sólo se puede pegar una URL."
           : `Se guardan en Cloudinary a tamaño completo; la tienda las entrega al tamaño que necesite cada sitio. Máximo ${MAX_IMAGE_MB} MB por foto${allowVideo ? ` y ${MAX_VIDEO_MB} MB por video` : ""}.`}
@@ -580,7 +580,7 @@ export function Media({
 function Preview({ src }: { src: string }) {
   if (isVideoUrl(src)) {
     return (
-      <span className="u-mono grid h-14 w-14 shrink-0 place-items-center rounded-xl border-[1.5px] border-ink/15 bg-paper-2 text-ink/40">
+      <span className="u-mono grid h-14 w-14 shrink-0 place-items-center rounded-xl border-[1.5px] border-ink/15 bg-paper-2 text-ink/60">
         video
       </span>
     );
@@ -667,14 +667,14 @@ export function Panel({
     >
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 marker:content-['']">
         <span
-          className="u-mono text-ink/35 transition-transform group-open:rotate-90"
+          className="u-mono text-ink/60 transition-transform group-open:rotate-90"
           aria-hidden="true"
         >
           ›
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{title}</span>
-          {meta ? <span className="u-mono block text-ink/40">{meta}</span> : null}
+          {meta ? <span className="u-mono block text-ink/60">{meta}</span> : null}
         </span>
         {onRemove ? (
           <button
@@ -683,13 +683,13 @@ export function Panel({
               e.preventDefault();
               onRemove();
             }}
-            className="u-mono min-h-11 shrink-0 rounded-full border-[1.5px] border-ink/20 px-3 text-ink/45 transition-colors hover:border-mango-deep hover:text-mango-deep"
+            className="u-mono min-h-11 shrink-0 rounded-full border-[1.5px] border-ink/20 px-3 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
           >
             Eliminar
           </button>
         ) : null}
       </summary>
-      <div className="grid gap-3 border-t-[1.5px] border-ink/10 p-4">{children}</div>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t-[1.5px] border-ink/10 p-4">{children}</div>
     </details>
   );
 }

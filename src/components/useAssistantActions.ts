@@ -4,7 +4,7 @@ import { useCallback, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
-import { defaultOptions, firstSizeId, offerPriceOf, priceOf, sizePrice } from "@/lib/cart";
+import { defaultOptions, firstSizeId, offerPriceOf, priceOf, salePrice, sizePrice } from "@/lib/cart";
 import type { AssistantAction } from "@/lib/assistant";
 import { isShopPath, sectionHref, sectionPath } from "@/lib/routes";
 
@@ -99,7 +99,7 @@ export function useAssistantActions() {
               productId: p.id,
               name: p.name,
               color: p.color,
-              basePrice: priceOf(p, sizeId, site),
+              basePrice: salePrice(p, sizeId, site).price,
               qty: action.qty,
               options,
             });

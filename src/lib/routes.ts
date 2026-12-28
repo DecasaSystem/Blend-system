@@ -43,6 +43,9 @@ export function resolveHref(href: string) {
   return href.startsWith("#") ? sectionHref(href.slice(1)) : href;
 }
 
+/** Filtro del menú que no es una categoría: todo lo que tiene descuento hoy. */
+export const ON_SALE = "descuentos";
+
 export function categoryHref(id: string) {
   return `/menu?cat=${encodeURIComponent(id)}`;
 }

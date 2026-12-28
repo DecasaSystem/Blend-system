@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
 import { useCollapsed } from "./useCollapsed";
-import { describe, money, MAX_QTY } from "@/lib/cart";
+import { describe, fullPrice, LOOSE_TOPPING, money, MAX_QTY } from "@/lib/cart";
 
 export default function CartDrawer() {
   const {
@@ -16,6 +16,7 @@ export default function CartDrawer() {
     remove,
     clear,
     subtotal,
+    saved,
     delivery,
     total,
     count,
@@ -197,17 +198,19 @@ export default function CartDrawer() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <p className="font-medium leading-tight">{l.name}</p>
-                          <p className="u-mono shrink-0">{money(l.unitPrice * l.qty)}</p>
+                          <p className="u-mono shrink-0 text-right">
+                            {fullPrice(l, toppings) > l.unitPrice ? (
+                              <s className="mr-2 text-ink/45">
+                                {money(fullPrice(l, toppings) * l.qty)}
+                              </s>
+                            ) : null}
+                            {money(l.unitPrice * l.qty)}
+                          </p>
                         </div>
 
                         {l.offerLabel ? (
                           <p className="u-mono mt-1 text-matcha-deep">
                             {l.offerLabel}
-                            {l.listPrice ? (
-                              <span className="ml-2 text-ink/35 line-through">
-                                {money(l.listPrice)}
-                              </span>
-                            ) : null}
                           </p>
                         ) : null}
 
@@ -285,7 +288,7 @@ export default function CartDrawer() {
                     tabIndex={open ? 0 : -1}
                     onClick={() =>
                       add({
-                        productId: "topping",
+                        productId: LOOSE_TOPPING,
                         keySuffix: t.name,
                         name: t.name,
                         basePrice: t.price,
@@ -341,6 +344,12 @@ export default function CartDrawer() {
                   <dt>Subtotal</dt>
                   <dd>{money(subtotal)}</dd>
                 </div>
+                {saved > 0 ? (
+                  <div className="flex justify-between text-matcha-deep">
+                    <dt>Te ahorras</dt>
+                    <dd>{money(saved)}</dd>
+                  </div>
+                ) : null}
                 <div className="flex justify-between">
                   <dt>{mode === "envio" ? "Domicilio" : "Recoger en tienda"}</dt>
                   <dd>{delivery === 0 ? "Gratis" : money(delivery)}</dd>

@@ -151,7 +151,7 @@ try {
     "Granola de la casa",
   );
   check("hay reparto de cómo lo reciben", cuerpo.includes("A domicilio"));
-  check("y de cómo pagan", cuerpo.includes("Tarjeta"));
+  check("y de cómo pagan", cuerpo.includes("En línea"));
   check("y desglose por tienda", /Blend Norte/.test(cuerpo));
 
   await page.screenshot({ path: "shots-metricas/7-dias.png", fullPage: true });

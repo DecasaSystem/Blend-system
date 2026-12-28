@@ -30,6 +30,14 @@ ctx.on("page", (p) => {
 // La base es la de verdad: lo publicado se guarda y se repone al final.
 const restoreSiteContent = await backupSiteContent(sql);
 
+/** «Restaurar» está al final de «Marca», lejos de «Publicar». */
+const restaurar = async (page) => {
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Marca", exact: true }).click();
+  await page.locator("summary").filter({ hasText: "Volver al contenido original" }).click();
+  await page.getByRole("button", { name: "Restaurar" }).click();
+};
+
 try {
   await sql`delete from site_content`;
 
@@ -37,6 +45,13 @@ try {
   await login(admin, URL, user);
   await admin.getByRole("tab", { name: /Contenido/ }).click();
   await admin.waitForTimeout(600);
+  // El servidor guarda el contenido un minuto: tras vaciar la base por fuera
+  // seguiría enseñando el de antes. Restaurar desde el editor sí lo refresca.
+  if (!(await admin.getByText("Contenido original").isVisible())) {
+    await restaurar(admin);
+    await admin.getByText("Contenido original").waitFor({ timeout: 15000 });
+    await admin.getByRole("button", { name: "Carrusel", exact: true }).click();
+  }
   check("el editor abre desde la barra", await admin.getByText("Contenido original").isVisible());
 
   const publish = admin.getByRole("button", { name: "Publicar" });
@@ -56,8 +71,13 @@ try {
   const product = admin.locator("details").filter({ hasText: "Mango Terco" }).first();
   await product.locator("summary").click();
   await admin.waitForTimeout(300);
-  // El precio vive por vaso: se cambia el del chico, que es el que anuncia el menú.
-  await product.getByLabel("Chico · 350 ml", { exact: true }).fill("21500");
+  // El precio lo pone la categoría; con «Precio propio» esta bebida tiene el suyo por
+  // vaso. Se cambia el del chico, que es el que anuncia el menú.
+  const propio = product.getByRole("button", { name: /Precio propio/ });
+  if (await propio.count()) await propio.click();
+  const chico = product.getByLabel(/^Chico/).first();
+  const grande = await product.getByLabel(/^Grande/).first().inputValue();
+  await chico.fill("21500");
   await product.getByLabel("Nombre", { exact: true }).fill("Mango Insistente");
 
   const second = admin.locator("details").filter({ hasText: "Verde Que Te Quiero" }).first();
@@ -79,7 +99,7 @@ try {
     saved?.prices?.chico === 21500,
     JSON.stringify(saved?.prices),
   );
-  check("y no toca el del grande", saved?.prices?.grande === 22400, String(saved?.prices?.grande));
+  check("y no toca el del grande", saved?.prices?.grande === Number(grande.replace(/\D/g, "")), String(saved?.prices?.grande));
 
   // --- La tienda lo sirve desde el servidor, no desde el navegador ---
   const shop = await ctx.newPage();
@@ -120,8 +140,7 @@ try {
 
   // --- Restaurar ---
   await admin.bringToFront();
-  admin.once("dialog", (d) => d.accept());
-  await admin.getByRole("button", { name: "Restaurar" }).click();
+  await restaurar(admin);
   await admin.waitForTimeout(2500);
   const [gone] = await sql`select count(*)::int as n from site_content`;
   check("restaurar borra lo publicado", gone.n === 0, `${gone.n} filas`);

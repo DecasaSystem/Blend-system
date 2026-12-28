@@ -31,13 +31,25 @@ export function useOrders(initial: Order[]) {
   const [orders, setOrders] = useState<Order[]>(initial);
   const [offline, setOffline] = useState(false);
   const inFlight = useRef(false);
+  /** Sube con cada cambio hecho aquí: una respuesta pedida antes ya no vale. */
+  const version = useRef(0);
+  const last = useRef("");
 
   const refresh = useCallback(async () => {
     // Si la red va lenta, no encadenar peticiones encima de la anterior.
     if (inFlight.current) return;
     inFlight.current = true;
+    let stale = false;
     try {
-      setOrders(await listOrders());
+      const at = version.current;
+      const next = await listOrders();
+      stale = at !== version.current;
+      // Casi siempre vuelve lo mismo: sin cambios no se repinta el tablero.
+      const text = JSON.stringify(next);
+      if (!stale && text !== last.current) {
+        last.current = text;
+        setOrders(next);
+      }
       setOffline(false);
     } catch (e) {
       if (reloadIfStale(e)) return;
@@ -45,6 +57,15 @@ export function useOrders(initial: Order[]) {
     } finally {
       inFlight.current = false;
     }
+    if (stale) await again.current();
+  }, []);
+  const again = useRef(refresh);
+
+  /** Un cambio que se ve ya, mientras el servidor lo guarda. */
+  const patch = useCallback((id: string, change: Partial<Order>) => {
+    version.current++;
+    last.current = "";
+    setOrders((list) => list.map((o) => (o.id === id ? { ...o, ...change } : o)));
   }, []);
 
   useEffect(() => {
@@ -58,7 +79,7 @@ export function useOrders(initial: Order[]) {
     };
   }, [refresh]);
 
-  return { orders, offline, refresh };
+  return { orders, offline, refresh, patch };
 }
 
 /** Un reloj compartido: un solo intervalo para todos los cronómetros. */

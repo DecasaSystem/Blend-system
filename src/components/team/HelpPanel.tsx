@@ -26,6 +26,7 @@ const SECTIONS: { id: string; label: string; tone: Tone; adminOnly?: boolean }[]
   { id: "pagos", label: "Pagos en línea", tone: "matcha" },
   { id: "metricas", label: "Métricas", tone: "ube" },
   { id: "contenido", label: "Contenido", tone: "pulp" },
+  { id: "descuentos", label: "Descuentos", tone: "mango" },
   { id: "quiosco", label: "Quiosco", tone: "mango" },
   { id: "reparto", label: "Reparto", tone: "matcha" },
   { id: "cuentas", label: "Cuentas", tone: "matcha", adminOnly: true },
@@ -85,13 +86,13 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             style={{ mixBlendMode: "multiply" }}
           />
         </div>
-        <p className="u-mono text-ink/45">Manual de la barra</p>
+        <p className="u-mono text-ink/60">Manual de la barra</p>
         <h2 className="u-display mt-2 max-w-xl text-[clamp(2rem,5vw,3.2rem)] leading-[0.95]">
           Cómo se maneja <span className="u-italic text-ube">BLEND</span> desde aquí
         </h2>
         <p className="mt-4 max-w-xl leading-relaxed text-ink/65">
           Todo lo que pasa en la tienda —los pedidos que entran, lo que se cobra, lo que ve el
-          cliente en la página— se atiende desde estas pestañas. Esta guía va sección por sección:
+          cliente en la página— se atiende desde este menú. Esta guía va sección por sección:
           qué es, qué se hace ahí y qué cuidado tener.
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
@@ -109,7 +110,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
         {/* Índice */}
         <nav aria-label="Secciones de la ayuda" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <ol className="rail -mx-4 px-4 pb-2 lg:mx-0 lg:grid lg:gap-1 lg:overflow-visible lg:px-0 lg:pb-0">
+          <ol className="rail -mx-4 scroll-px-4 px-4 pb-2 lg:mx-0 lg:grid lg:gap-1 lg:overflow-visible lg:px-0 lg:pb-0">
             {SECTIONS.map((s, i) => (
               <li key={s.id} className="shrink-0">
                 <a
@@ -145,7 +146,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               visible desde fuera.
             </P>
             <Grid>
-              <Card title="Las pestañas de arriba">
+              <Card title="Las partes del menú">
                 <Dl>
                   <Dt>Pedidos</Dt>
                   <Dd>El tablero de la barra. Lo que hay que preparar ahora.</Dd>
@@ -153,10 +154,12 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   <Dd>Los mensajes que escriben los clientes desde la tienda, para contestarles.</Dd>
                   <Dt>Mensajes</Dt>
                   <Dd>Lo que mandan desde la página de contacto: eventos, pedidos grandes, trabajo.</Dd>
-                  <Dt>Métricas</Dt>
-                  <Dd>Cuánto se vendió, qué y a qué hora.</Dd>
                   <Dt>Contenido</Dt>
                   <Dd>Editar lo que ve el cliente: menú, precios, fotos, textos, tiendas.</Dd>
+                  <Dt>Descuentos</Dt>
+                  <Dd>Rebajar un porcentaje a los productos que elijas.</Dd>
+                  <Dt>Métricas</Dt>
+                  <Dd>Cuánto se vendió, qué y a qué hora.</Dd>
                   <Dt>Cuentas</Dt>
                   <Dd>Quién entra aquí y con qué permisos. Sólo la ve un administrador.</Dd>
                   <Dt>Ayuda</Dt>
@@ -189,19 +192,19 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   Abre <Mono>/equipo</Mono> en el navegador y entra con tu correo y contraseña.
                 </>,
                 <>
-                  Pulsa <b>Aviso</b> arriba a la derecha hasta que quede en negro con la nota{" "}
-                  <Mono>♪</Mono>. Sonará una vez de prueba y el navegador pedirá permiso para
-                  avisar; acéptalo. Hay que hacerlo una vez en cada aparato.
+                  En Pedidos, pulsa <b>Activar sonido</b> en el recuadro amarillo. Sonará una vez de
+                  prueba y el navegador pedirá permiso para avisar; acéptalo. Hay que hacerlo una
+                  vez en cada aparato.
                 </>,
                 <>
-                  Deja la pestaña <b>Pedidos</b> abierta. Se actualiza sola cada pocos segundos; no
+                  Deja <b>Pedidos</b> abierto. Se actualiza sola cada pocos segundos; no
                   hace falta recargar.
                 </>,
               ]}
             />
             <Tip>
-              Para salir, el botón <b>Salir</b> de arriba a la derecha. Si el aparato es compartido,
-              sal siempre al terminar el turno.
+              Para salir, el botón <b>Salir</b> al final del menú (en el celular, dentro de{" "}
+              <b>Más</b>). Si el aparato es compartido, sal siempre al terminar el turno.
             </Tip>
             <Card title="Avisos en el celular (🔔 Activar avisos)">
               <P small>
@@ -223,7 +226,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
           {/* ------------------------------------------------ 2. Pedidos */}
           <Section n={2} id="pedidos" tone="mango" title="Pedidos" kicker="El tablero de la barra">
             <P>
-              Cada pedido es una tarjeta que va de izquierda a derecha por cuatro columnas. La
+              Cada pedido es una tarjeta que va de izquierda a derecha por tres pasos y termina abajo,
+              en Entregado. La frase de arriba te dice siempre qué es lo siguiente. La
               tarjeta lleva todo lo que hace falta para prepararlo y entregarlo: qué pidió, con qué
               base y adicionales, tamaño, notas, a dónde va y cómo paga.
             </P>
@@ -243,8 +247,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                     <b>Empezar → Marcar listo → Marcar entregado</b>.
                   </li>
                   <li>
-                    La flecha pequeña <Mono>←</Mono> lo devuelve una columna atrás, por si se
-                    pulsó de más.
+                    El botón redondo con la flecha lo devuelve un paso atrás, por si se pulsó de más.
                   </li>
                   <li>Los más viejos van arriba: se atiende por orden de llegada.</li>
                 </Ul>
@@ -252,7 +255,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               <Card title="El cronómetro">
                 <P small>
                   Cada tarjeta cuenta los minutos que lleva en su columna. Cuando se pasa de lo
-                  razonable se pone naranja y dice <b>«Se está pasando»</b>:
+                  razonable se pone naranja y dice <b>«tarde»</b>:
                 </P>
                 <Dl>
                   <Dt>Nuevo</Dt>
@@ -269,15 +272,15 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 <Dl>
                   <Dt>B-1043</Dt>
                   <Dd>El número de pedido. Es el que el cliente ve en su pantalla.</Dd>
-                  <Dt>En línea / Mostrador</Dt>
-                  <Dd>Si lo pidió desde la página o desde la tablet del quiosco.</Dd>
-                  <Dt>A domicilio / Recoger</Dt>
+                  <Dt>Pedido de quiosco</Dt>
+                  <Dd>Lo pidió en la tablet del mostrador. Si no lo dice, vino de la página.</Dd>
+                  <Dt>Domicilio / Recoge</Dt>
                   <Dd>Con la dirección o la sede donde lo recoge.</Dd>
                   <Dt>Pagado en línea</Dt>
                   <Dd>Ya está cobrado por Bold. No se le cobra nada al entregar.</Dd>
                   <Dt>Sin pagar</Dt>
                   <Dd>Se cobra al recoger: efectivo o datáfono. Los domicilios siempre llegan pagados.</Dd>
-                  <Dt>🛵 Repartidor</Dt>
+                  <Dt>Lo lleva</Dt>
                   <Dd>
                     En los domicilios, un desplegable para asignar quién lo lleva. Cuando el
                     repartidor toca «Salí», la tarjeta dice <b>En camino con…</b>.
@@ -297,17 +300,16 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               </Card>
             </Grid>
             <Grid>
-              <Card title="Los números de arriba">
+              <Card title="Los números de abajo">
                 <P small>
-                  <b>Pedidos hoy</b>, <b>Sin entregar</b>, <b>Ventas del día</b> y{" "}
-                  <b>Ticket promedio</b> son sólo de hoy y se ponen a cero a medianoche. Las
+                  <b>Pedidos hoy</b>, <b>Ventas del día</b> y <b>Promedio por pedido</b> son sólo de hoy y se ponen a cero a medianoche. Las
                   ventas cuentan lo que ya se empezó a preparar, no lo que sigue en Nuevo.
                 </P>
               </Card>
               <Card title="En el celular">
                 <P small>
-                  En pantalla pequeña se ve una columna a la vez; cambia con las pestañas de
-                  colores (Nuevo, Preparando…). El número al lado es cuántos hay en cada una.
+                  En pantalla pequeña se ve un paso a la vez; cambia con los cuatro botones
+                  de arriba (Nuevo, Preparando…). El número grande es cuántos hay en cada uno.
                 </P>
               </Card>
             </Grid>
@@ -333,7 +335,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               En la tienda hay una burbuja abajo a la derecha (cada quien puede arrastrarla a otro sitio
               si le tapa algo). Un cliente <b>con cuenta</b> puede
               escribir desde ahí —una duda del menú, algo de su pedido, una alergia— y alguien de
-              la barra le contesta desde esta pestaña. Es una sola conversación por cliente, como un
+              la barra le contesta desde aquí. Es una sola conversación por cliente, como un
               hilo de WhatsApp: no se abre una nueva por cada pregunta.
             </P>
             <Grid>
@@ -342,8 +344,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   compact
                   steps={[
                     <>
-                      Cuando alguien escribe, la pestaña <b>Chat</b> enseña un número naranja y,
-                      con el <b>Aviso</b> encendido, suena como un pedido nuevo.
+                      Cuando alguien escribe, <b>Chat</b> enseña un número naranja en el menú y,
+                      con el <b>sonido</b> encendido, suena como un pedido nuevo.
                     </>,
                     <>
                       Las conversaciones que esperan respuesta van primero y con borde naranja.
@@ -386,7 +388,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 pedido y se cierra una hora después de entregarlo. La barra no interviene ahí.
               </P>
             </Card>
-            <Card title="La pestaña Mensajes">
+            <Card title="Mensajes">
               <P small>
                 Ahí llega lo que escriben en la página de <b>Contacto</b>, con o sin cuenta. No es un
                 chat: se contesta al correo o al teléfono que dejó la persona, con los botones{" "}
@@ -468,7 +470,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   <Dd>Lo facturado en el periodo, y cuánto cambió frente al periodo anterior.</Dd>
                   <Dt>Pedidos</Dt>
                   <Dd>Cuántos entraron.</Dd>
-                  <Dt>Ticket promedio</Dt>
+                  <Dt>Promedio por pedido</Dt>
                   <Dd>Ventas divididas entre pedidos.</Dd>
                   <Dt>Bebidas servidas</Dt>
                   <Dd>Unidades, sumando cantidades.</Dd>
@@ -509,7 +511,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             <Steps
               title="Cómo se hace un cambio"
               steps={[
-                <>Elige la pestaña de lo que quieres cambiar (Menú, Precios, Textos…).</>,
+                <>Elige la parte que quieres cambiar (Menú, Precios, Textos…).</>,
                 <>
                   Abre el recuadro del elemento (cada producto, sede o slide es uno) y edita los
                   campos. La barra de abajo dirá <b>«Cambios sin publicar»</b>.
@@ -525,13 +527,13 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               ]}
             />
             <Warn title="Restaurar no es Descartar">
-              <b>Restaurar</b> devuelve <b>toda</b> la página a los textos, precios y fotos de
+              <b>Restaurar</b> está al final de <b>Marca</b> y devuelve <b>toda</b> la página a los textos, precios y fotos de
               fábrica y borra todo lo que se haya publicado alguna vez. Sólo tiene sentido si se
               rompió algo y no hay cómo arreglarlo. Pide confirmación, pero después no se puede
               deshacer.
             </Warn>
 
-            <h4 className="u-display mt-2 text-2xl">Las pestañas del editor</h4>
+            <h4 className="u-display mt-2 text-2xl">Las partes del editor</h4>
             <Grid>
               <Card title="Carrusel">
                 <P small>
@@ -639,9 +641,60 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             </Grid>
           </Section>
 
-          {/* ------------------------------------------------ 6. Quiosco */}
+          {/* ------------------------------------------------ Descuentos */}
+          <Section n={7} id="descuentos" tone="mango" title="Descuentos" kicker="Rebajar productos">
+            <P>
+              Un descuento es un porcentaje con nombre que le pones a los productos que quieras. Sale
+              solo en la portada, en el menú y en la ficha de cada bebida, con el precio de antes
+              tachado.
+            </P>
+            <Steps
+              title="Crear uno"
+              steps={[
+                <>
+                  En <b>Descuentos</b>, pulsa <b>Crear descuento</b> y elige el porcentaje.
+                </>,
+                <>
+                  Di qué rebaja: <b>Sólo la bebida</b> (los adicionales se cobran completos) o{" "}
+                  <b>La bebida con sus adicionales</b> (todo baja).
+                </>,
+                <>
+                  Marca los productos. Puedes buscar por nombre o marcar toda una categoría de una vez.
+                </>,
+                <>
+                  Ponle un nombre que entienda el cliente y pulsa <b>Guardar descuento</b>. Aquí no
+                  hay que publicar: queda en la tienda al momento.
+                </>,
+              ]}
+            />
+            <Grid>
+              <Card title="Encender y apagar">
+                <P small>
+                  El interruptor lo quita de la tienda sin borrarlo, para volver a usarlo otro día.
+                  Si alguien ya tenía la bebida en el carrito, se le cobra el precio que esté vigente
+                  al pagar.
+                </P>
+              </Card>
+              <Card title="Cuando se cruzan">
+                <Ul>
+                  <li>
+                    Los descuentos no se suman. Si un producto está en dos, se aplica el de mayor
+                    porcentaje.
+                  </li>
+                  <li>
+                    En las bebidas <b>Del día</b> manda el precio del día.
+                  </li>
+                  <li>
+                    <b>Arma tu blend</b> no entra en los descuentos: no es un producto del menú.
+                  </li>
+                </Ul>
+              </Card>
+            </Grid>
+          </Section>
+
+          {/* ------------------------------------------------ Quiosco */}
           <Section
-            n={7}
+            n={8}
             id="quiosco"
             tone="mango"
             title="Quiosco"
@@ -724,7 +777,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
           </Section>
 
           {/* ------------------------------------------------ 7. Reparto */}
-          <Section n={8} id="reparto" tone="matcha" title="Reparto" kicker="Los domicilios">
+          <Section n={9} id="reparto" tone="matcha" title="Reparto" kicker="Los domicilios">
             <P>
               Cada repartidor tiene su cuenta (rol <b>Repartidor</b>) y entra con ella en el
               celular, en <Mono>/equipo</Mono>: no ve el tablero, ve <b>su pantalla de reparto</b>{" "}
@@ -762,7 +815,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   <Dt>Mis entregas</Dt>
                   <Dd>Lo que le asignaron. Si aún se prepara, lo dice; cuando está listo aparece «Salí con el pedido».</Dd>
                   <Dt>En camino</Dt>
-                  <Dd>Lo que lleva encima, con el botón grande <b>Entregado ✓</b>.</Dd>
+                  <Dd>Lo que lleva encima, con el botón grande <b>Entregado</b>.</Dd>
                   <Dt>Disponibles</Dt>
                   <Dd>Domicilios listos sin repartidor, con botón <b>Tomar</b>.</Dd>
                   <Dt>Entregados hoy</Dt>
@@ -807,7 +860,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
 
           {/* ------------------------------------------------ 8. Cuentas */}
           <Section
-            n={9}
+            n={10}
             id="cuentas"
             tone="matcha"
             title="Cuentas"
@@ -863,7 +916,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
 
           {/* ------------------------------------------------ 9. Clientes */}
           <Section
-            n={10}
+            n={11}
             id="clientes"
             tone="ube"
             title="Clientes y sellos"
@@ -892,16 +945,16 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
           </Section>
 
           {/* ------------------------------------------------ 10. Problemas */}
-          <Section n={11} id="problemas" tone="mango" title="Si algo falla" kicker="Antes de llamar">
+          <Section n={12} id="problemas" tone="mango" title="Si algo falla" kicker="Antes de llamar">
             <div className="grid gap-2">
               <Faq q="No suena cuando entra un pedido">
-                Pulsa <b>Aviso</b> hasta que quede en negro; el navegador pide permiso la primera
-                vez. En iPad, además, el volumen del aparato tiene que estar subido y la pestaña
+                En Pedidos tiene que decir <b>Sonido encendido</b>; el navegador pide permiso la
+                primera vez. En iPad, además, el volumen del aparato tiene que estar subido y la pestaña
                 visible. Prueba con <b>Pedido de prueba</b> y luego márcalo entregado.
               </Faq>
               <Faq q="Un pedido no aparece">
                 Si es pagado en línea, mira la sección <a href="#ayuda-pagos" className="text-ube underline underline-offset-4">Pagos en línea</a>. Si no,
-                revisa que la pestaña diga «Pedidos» y no esté en otra columna: en el celular
+                revisa que estés en «Pedidos» y no en otro paso: en el celular
                 sólo se ve una columna a la vez.
               </Faq>
               <Faq q="Dice «Sin conexión con el servidor»">
@@ -944,7 +997,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             </Tip>
           </Section>
 
-          <p className="u-mono text-center normal-case tracking-[0.01em] text-ink/35">
+          <p className="u-mono text-center normal-case tracking-[0.01em] text-ink/60">
             Fin del manual ·{" "}
             <Link href="/" className="underline underline-offset-4 hover:text-ink">
               ver la tienda
@@ -987,7 +1040,7 @@ function Section({
           {n}
         </span>
         <div className="min-w-0">
-          <p className="u-mono text-ink/45">
+          <p className="u-mono text-ink/60">
             {kicker}
             {admin ? <span className="ml-2 rounded-full bg-ink px-2 py-0.5 text-paper">admin</span> : null}
           </p>
@@ -1024,7 +1077,7 @@ function Dl({ children }: { children: React.ReactNode }) {
   return <dl className="grid gap-x-4 gap-y-1.5 text-[0.95rem] sm:grid-cols-[auto_1fr]">{children}</dl>;
 }
 function Dt({ children }: { children: React.ReactNode }) {
-  return <dt className="u-mono pt-0.5 text-ink/55">{children}</dt>;
+  return <dt className="u-mono pt-0.5 text-ink/65">{children}</dt>;
 }
 function Dd({ children }: { children: React.ReactNode }) {
   return <dd className="leading-relaxed text-ink/70 sm:pb-1">{children}</dd>;

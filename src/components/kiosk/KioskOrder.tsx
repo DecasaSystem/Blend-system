@@ -11,7 +11,8 @@ import KioskHome from "./KioskHome";
 import KioskPay from "./KioskPay";
 import { useCart } from "../CartProvider";
 import { useSite } from "../SiteProvider";
-import { describe, defaultOptions, firstSizeId, fromPrice, money, priceOf, sizesFor } from "@/lib/cart";
+import { describe, defaultOptions, firstSizeId, money, saleFrom, salePrice, sizesFor } from "@/lib/cart";
+import DiscountTag from "../DiscountTag";
 import { lockKiosk, placeKioskOrder, startKioskPayment } from "@/actions/kiosk";
 import type { ReturnState } from "@/lib/settle-payment";
 import type { KioskConfig } from "@/lib/content";
@@ -209,6 +210,8 @@ export default function KioskOrder({
         const res = await startKioskPayment(lines, nombre, notas, subtotal);
         if ("error" in res) {
           setError(res.error);
+          // Si cambió un precio con la tablet abierta, trae los de ahora.
+          router.refresh();
           return;
         }
         clear();
@@ -219,6 +222,7 @@ export default function KioskOrder({
       const res = await placeKioskOrder(lines, nombre, notas, subtotal, pago);
       if ("error" in res) {
         setError(res.error);
+        router.refresh();
         return;
       }
       clear();
@@ -487,11 +491,18 @@ export default function KioskOrder({
         ) : null}
 
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {productos.map((p) => (
+          {productos.map((p) => {
+            const sale = saleFrom(p, site);
+            return (
             <article
               key={p.id}
               className={`card-ink flex flex-col p-4 ${p.soldOut ? "opacity-50" : ""}`}
             >
+              {sale.discount ? (
+                <div className="absolute left-3 top-3 z-10">
+                  <DiscountTag discount={sale.discount} />
+                </div>
+              ) : null}
               <button
                 type="button"
                 disabled={p.soldOut}
@@ -516,12 +527,15 @@ export default function KioskOrder({
                   {p.tagline}
                 </p>
                 <span className="u-price mt-3 text-lg">
-                  {sizesFor(p, site).length > 1 ? (
-                    <span className="u-mono block text-[0.55rem] leading-none text-ink/40">
-                      desde
+                  {sizesFor(p, site).length > 1 || sale.discount ? (
+                    <span className="u-mono block text-[0.6rem] leading-none text-ink/40">
+                      {sizesFor(p, site).length > 1 ? "desde " : null}
+                      {sale.discount ? (
+                        <s className="tracking-normal text-ink/55">{money(sale.list)}</s>
+                      ) : null}
                     </span>
                   ) : null}
-                  {money(fromPrice(p, site))}
+                  {money(sale.price)}
                 </span>
               </button>
 
@@ -536,7 +550,7 @@ export default function KioskOrder({
                     productId: p.id,
                     name: p.name,
                     color: p.color,
-                    basePrice: priceOf(p, size, site),
+                    basePrice: salePrice(p, size, site).price,
                     options: defaultOptions(site.builderBases[0]?.name ?? "", size),
                   });
                 }}
@@ -545,7 +559,8 @@ export default function KioskOrder({
                 {p.soldOut ? "Agotado" : "Agregar"}
               </button>
             </article>
-          ))}
+            );
+          })}
         </div>
       </div>
 

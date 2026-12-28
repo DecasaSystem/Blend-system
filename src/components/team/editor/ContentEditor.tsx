@@ -45,18 +45,19 @@ import { useSite } from "@/components/SiteProvider";
 import type { BuilderItem, SectionKey, Vessel } from "@/lib/content";
 import { ART_SCALE, artScaleOf, KIOSK_FLAT, PHOTO_SCALE, photoScaleOf, type Product } from "@/lib/content";
 import VesselArt from "@/components/VesselArt";
+import PanelHead from "../PanelHead";
 import { mediaUrl } from "@/lib/media";
 
 const TABS = [
-  { id: "carrusel", label: "Carrusel" },
-  { id: "dia", label: "Del día" },
-  { id: "menu", label: "Menú" },
-  { id: "constructor", label: "Arma tu blend" },
-  { id: "quiosco", label: "Quiosco" },
-  { id: "precios", label: "Precios y adicionales" },
-  { id: "textos", label: "Textos" },
-  { id: "tiendas", label: "Tiendas" },
-  { id: "marca", label: "Marca" },
+  { id: "carrusel", label: "Carrusel", what: "Las pantallas grandes de la portada" },
+  { id: "dia", label: "Del día", what: "Las tres ofertas de hoy" },
+  { id: "menu", label: "Menú", what: "Productos, fotos y precios" },
+  { id: "constructor", label: "Arma tu blend", what: "Bases e ingredientes" },
+  { id: "quiosco", label: "Quiosco", what: "La tablet del mostrador" },
+  { id: "precios", label: "Precios y adicionales", what: "Toppings, tamaños y domicilio" },
+  { id: "textos", label: "Textos", what: "Títulos, sellos y preguntas" },
+  { id: "tiendas", label: "Tiendas", what: "Sedes, horarios y mapa" },
+  { id: "marca", label: "Marca", what: "Logo, contacto y cinta" },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -77,7 +78,12 @@ const SECTION_LABEL: Record<SectionKey, string> = {
   contact: "Contacto",
 };
 
-export default function ContentEditor() {
+export default function ContentEditor({
+  onDirty,
+}: {
+  /** Avisa si hay cambios sin publicar, para marcarlo en la navegación. */
+  onDirty?: (dirty: boolean) => void;
+}) {
   const router = useRouter();
   // Lo publicado, tal y como lo está sirviendo el servidor ahora mismo.
   const published = useSite();
@@ -100,9 +106,12 @@ export default function ContentEditor() {
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(saved), [draft, saved]);
   const customized = useMemo(
-    () => JSON.stringify(saved) !== JSON.stringify(defaultSite()),
+    // Los descuentos se guardan aparte: no cuentan como contenido cambiado.
+    () => JSON.stringify({ ...saved, discounts: [] }) !== JSON.stringify(defaultSite()),
     [saved],
   );
+
+  useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
 
   // Ofertas del día que no bajan el precio, con lo que hay escrito ahora.
   const bad = useMemo(() => badOffers(draft), [draft]);
@@ -215,34 +224,47 @@ export default function ContentEditor() {
   };
 
   return (
-    <div className="pb-40 sm:pb-28">
-      {/* Pestañas del editor.
-          En móvil van en riel horizontal; a partir de sm envuelven en varias
-          líneas. Con siete pestañas —una de ellas larga— el riel dejaba las
-          últimas fuera de pantalla y había que arrastrar para encontrarlas. */}
-      <div className="rail -mx-4 px-4 pb-2 sm:-mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+    <div className="view-in pb-40 sm:pb-28">
+      <PanelHead title="Contenido">
+        Elige qué parte de la tienda quieres cambiar, edítala y toca «Publicar» abajo. Hasta ese
+        momento los clientes no ven nada.
+      </PanelHead>
+
+      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-7">
+      {/* Las partes de la tienda. En PC van en columna, con lo que hay en cada
+          una; en móvil en riel, y a partir de sm envuelven en varias líneas
+          para que no quede ninguna fuera de la pantalla. */}
+      <div className="rail -mx-4 min-w-0 scroll-px-4 px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 lg:sticky lg:top-6 lg:grid lg:gap-1 lg:pb-0">
         {TABS.map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              setTab(t.id);
+              // En PC la lista queda a la vista: la parte nueva se lee desde arriba.
+              window.scrollTo({ top: 0, behavior: "instant" });
+            }}
+            aria-label={t.label}
             aria-pressed={tab === t.id}
-            className={`u-mono min-h-11 whitespace-nowrap rounded-full border-[1.5px] px-4 transition-colors ${
-              tab === t.id ? "border-ink bg-ink text-paper" : "border-ink/20 bg-white text-ink/65"
+            className={`team-tab min-h-11 whitespace-nowrap rounded-full border-[1.5px] px-4 text-[0.95rem] font-medium lg:rounded-xl lg:px-3.5 lg:py-2 lg:text-left ${
+              tab === t.id
+                ? "border-ink bg-ink text-paper"
+                : "border-ink/20 bg-white text-ink/75 lg:border-transparent lg:bg-transparent lg:hover:bg-white"
             }`}
           >
             {t.label}
             {t.id === "dia" && bad.length > 0 ? (
-              <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-mango px-1 text-[0.6rem] text-white">
+              <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-mango px-1 text-[0.72rem] font-semibold text-ink">
                 {bad.length}
                 <span className="sr-only"> por revisar</span>
               </span>
             ) : null}
+            <span className="hidden text-[0.82rem] font-normal leading-tight opacity-80 lg:block lg:whitespace-normal">{t.what}</span>
           </button>
         ))}
       </div>
 
-      <div className="mt-5 grid gap-3">
+      <div key={tab} className="view-in grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         {tab === "carrusel" ? (
           <>
             <Note>
@@ -308,6 +330,7 @@ export default function ContentEditor() {
                           onChange={(v) => upd({ cta: { ...s.cta, href: v } })}
                           options={[
                             { value: "#menu", label: "Página del menú" },
+                            { value: "#descuentos", label: "Descuentos (portada, si hay)" },
                             { value: "#del-dia", label: "Batidos del día (portada)" },
                             { value: "#constructor", label: "Arma tu blend (portada)" },
                             { value: "#tiendas", label: "Página de tiendas" },
@@ -352,7 +375,7 @@ export default function ContentEditor() {
                             allowVideo
                           />
                           {s.mediaMobile ? null : (
-                            <p className="u-mono -mt-1 text-ink/45">
+                            <p className="u-mono -mt-1 text-ink/60">
                               Sin fondo para celular, el teléfono muestra el de PC recortado
                               al centro.
                             </p>
@@ -510,7 +533,7 @@ export default function ContentEditor() {
                         «precio propio». El vaso no cuesta: sólo es el tamaño. */}
                     {draft.sizes.length > 0 ? (
                       <div>
-                        <span className="u-mono mb-1.5 block text-ink/45">
+                        <span className="u-mono mb-1.5 block text-ink/60">
                           Precio por tamaño para toda la categoría
                         </span>
                         <Row cols={draft.sizes.length > 2 ? 3 : 2}>
@@ -529,7 +552,7 @@ export default function ContentEditor() {
                             />
                           ))}
                         </Row>
-                        <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/40">
+                        <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/60">
                           {c.prices
                             ? "Vacío = esta categoría no se vende en ese tamaño. Una bebida puede tener precio propio."
                             : "Sin precios aquí, cada bebida usa el suyo. Ponlos para no repetirlos bebida por bebida."}
@@ -547,7 +570,7 @@ export default function ContentEditor() {
                           draft.categories.filter((_, j) => j !== i),
                         )
                       }
-                      className="u-mono min-h-11 justify-self-start rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/45 transition-colors hover:border-mango-deep hover:text-mango-deep disabled:cursor-not-allowed disabled:opacity-40"
+                      className="u-mono min-h-11 justify-self-start rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {used > 0 ? `No se puede: tiene ${used} bebida(s)` : "Eliminar categoría"}
                     </button>
@@ -559,7 +582,7 @@ export default function ContentEditor() {
 
             {draft.categories.map((c) => (
               <div key={c.id} className="mt-2">
-                <p className="u-mono mb-2 text-ink/45">
+                <p className="u-mono mb-2 text-ink/60">
                   {c.name} · {draft.products.filter((p) => p.category === c.id).length}
                 </p>
                 <div className="grid gap-2">
@@ -721,7 +744,7 @@ export default function ContentEditor() {
               />
 
               <div>
-                <span className="u-mono mb-1.5 block text-ink/45">
+                <span className="u-mono mb-1.5 block text-ink/60">
                   Marcados al abrir la sección · {rules.preset.length} de {rules.max}
                 </span>
                 {draft.builderIngredients.length > 0 ? (
@@ -751,7 +774,7 @@ export default function ContentEditor() {
                     })}
                   </div>
                 ) : null}
-                <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/35">
+                <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/60">
                   Con ninguno marcado, la sección abre vacía y el cliente empieza de cero.
                 </p>
               </div>
@@ -775,7 +798,7 @@ export default function ContentEditor() {
                   para el primer vaso y aparece ahí para ajustarlo. */}
               {draft.sizes.length > 0 ? (
                 <div>
-                  <span className="u-mono mb-1.5 block text-ink/45">
+                  <span className="u-mono mb-1.5 block text-ink/60">
                     Precio por tamaño (hasta {rules.included} ingredientes)
                   </span>
                   <Row cols={draft.sizes.length > 2 ? 3 : 2}>
@@ -815,7 +838,7 @@ export default function ContentEditor() {
                   }
                 />
               </Row>
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/35">
+              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                 Vacío = el blend no se arma en ese vaso.
                 {rules.max > rules.included && draft.pricing.builder.perExtra > 0
                   ? ` Con los ${rules.max} ingredientes se suman ${money(
@@ -839,7 +862,7 @@ export default function ContentEditor() {
                 blankName="Base nueva"
                 blankColor="#F0E6D6"
               />
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/35">
+              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                 La primera es la que viene marcada, aquí y en la ficha de cada bebida. El color
                 aclara la mezcla en la vista previa.
               </p>
@@ -857,7 +880,7 @@ export default function ContentEditor() {
                 blankName="Ingrediente nuevo"
                 blankColor="#FFB020"
               />
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/35">
+              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                 Cada uno tiñe la vista previa con su color. Las calorías son opcionales: si ninguno
                 las trae, la sección no las muestra. Si borras uno, los carritos abiertos que lo
                 tenían no podrán pagar hasta rearmar el blend; es a propósito.
@@ -936,7 +959,7 @@ export default function ContentEditor() {
                     <Color label="Color" value={box.color} onChange={(v) => updBox({ color: v })} />
                   </Row>
                   {box.useDaily ? (
-                    <p className="u-mono normal-case tracking-[0.01em] text-ink/45">
+                    <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                       Usa los tres del día de la pestaña «Del día». No hay nada más que configurar
                       aquí.
                     </p>
@@ -1001,7 +1024,7 @@ export default function ContentEditor() {
                         draft.toppings.filter((_, j) => j !== i),
                       )
                     }
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/50 transition-colors hover:border-mango-deep hover:text-mango-deep"
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
                     aria-label={`Quitar ${t.name}`}
                   >
                     ×
@@ -1014,7 +1037,7 @@ export default function ContentEditor() {
                   set("toppings", [...draft.toppings, { name: "Adicional", price: 3000 }])
                 }
               />
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/35">
+              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                 Se ofrecen en la ficha de cada bebida y, si lo activas en «Arma tu blend», también
                 al armar un blend. Si le cambias el nombre a uno, los carritos que ya lo tenían dejan
                 de cobrarlo. Es a propósito: nunca se cobra algo que ya no existe.
@@ -1057,7 +1080,7 @@ export default function ContentEditor() {
                             draft.sizes.filter((_, j) => j !== i),
                           )
                         }
-                        className="u-mono min-h-11 justify-self-start rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/45 transition-colors hover:border-mango-deep hover:text-mango-deep"
+                        className="u-mono min-h-11 justify-self-start rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
                       >
                         Eliminar tamaño
                       </button>
@@ -1077,7 +1100,7 @@ export default function ContentEditor() {
                   ]);
                 }}
               />
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/35">
+              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                 Los vasos son los mismos para todo el menú y no tienen precio: lo que cuesta cada
                 bebida en cada tamaño se pone en su categoría, dentro de «Menú → Categorías» (o en la
                 bebida, si tiene precio propio). Un tamaño sin precio en una categoría no se ofrece
@@ -1266,7 +1289,7 @@ export default function ContentEditor() {
                           draft.faqs.filter((_, j) => j !== i),
                         )
                       }
-                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/50 transition-colors hover:border-mango-deep hover:text-mango-deep"
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
                       aria-label="Quitar pregunta"
                     >
                       ×
@@ -1346,7 +1369,7 @@ export default function ContentEditor() {
                       onChange={(v) => upd({ lng: Number(v) || s.lng })}
                     />
                   </Row>
-                  <p className="u-mono normal-case tracking-[0.01em] text-ink/35">
+                  <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                     Sácalas de Google Maps: clic derecho sobre el punto y copia los dos números.
                   </p>
                   <StringList
@@ -1423,14 +1446,34 @@ export default function ContentEditor() {
                 onChange={(v) => set("marquee", v)}
               />
             </Panel>
+
+            {/* Lejos de «Publicar»: borra todo lo publicado y no se deshace. */}
+            {customized || dirty ? (
+              <Panel title="Volver al contenido original">
+                <p className="max-w-prose leading-relaxed text-ink/70">
+                  Borra <b>todo</b> lo que se haya publicado (textos, precios, fotos y productos) y
+                  deja la tienda como vino de fábrica. No se puede deshacer. Si sólo quieres quitar
+                  lo que acabas de escribir, usa «Descartar» abajo.
+                </p>
+                <button
+                  type="button"
+                  onClick={restore}
+                  disabled={pending}
+                  className="btn btn-sm btn-paper justify-self-start text-mango-deep"
+                >
+                  Restaurar
+                </button>
+              </Panel>
+            ) : null}
           </>
         ) : null}
       </div>
+      </div>
 
       {/* Barra de guardado, siempre a la vista */}
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t-[1.5px] border-ink bg-paper/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-6">
+      <div className="team-bar">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2">
-          <p className="u-mono min-w-full flex-1 normal-case tracking-[0.01em] text-ink/50 sm:min-w-0">
+          <p aria-live="polite" className="min-w-0 flex-1 font-medium text-ink/75">
             {error ? (
               <span className="text-mango-deep">{error}</span>
             ) : flash ? (
@@ -1442,7 +1485,7 @@ export default function ContentEditor() {
             ) : dirty ? (
               "Cambios sin publicar"
             ) : customized ? (
-              `Publicado · ${sizeKb(saved)} KB en la base`
+              <span title={`${sizeKb(saved)} KB en la base`}>La tienda está al día</span>
             ) : (
               "Contenido original"
             )}
@@ -1459,20 +1502,11 @@ export default function ContentEditor() {
           </p>
 
           <div className="flex items-center gap-2">
-            {customized || dirty ? (
-              <button
-                type="button"
-                onClick={restore}
-                className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-3.5 text-ink/45 transition-colors hover:border-mango-deep hover:text-mango-deep"
-              >
-                Restaurar
-              </button>
-            ) : null}
             {dirty ? (
               <button
                 type="button"
                 onClick={discard}
-                className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/25 px-3.5 text-ink/60 transition-colors hover:border-ink hover:text-ink"
+                className="btn btn-sm btn-paper"
               >
                 Descartar
               </button>
@@ -1494,7 +1528,7 @@ export default function ContentEditor() {
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
-    <p className="u-mono rounded-2xl border-[1.5px] border-ink/12 bg-white px-4 py-3 normal-case tracking-[0.01em] text-ink/50">
+    <p className="u-mono rounded-2xl border-[1.5px] border-ink/12 bg-white px-4 py-3 normal-case tracking-[0.01em] text-ink/60">
       {children}
     </p>
   );
@@ -1558,7 +1592,7 @@ function KioskBoxEditor({
           >
             <span className="font-medium">{cat?.name ?? catId}</span>
             {pool.length === 0 ? (
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/40">
+              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                 No hay productos en esta categoría del menú todavía.
               </p>
             ) : (
@@ -1580,7 +1614,7 @@ function KioskBoxEditor({
         selected={box.categoryIds}
         onChange={(v) => onChange({ categoryIds: v })}
       />
-      <p className="u-mono normal-case tracking-[0.01em] text-ink/40">
+      <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
         La pestaña «Todo» del quiosco une sola lo de cada sub-categoría.
       </p>
     </div>
@@ -1607,7 +1641,7 @@ function SubcategoryPicker({
   const rest = categories.filter((c) => !selected.includes(c.id));
   return (
     <div>
-      <span className="u-mono mb-1.5 block text-ink/45">
+      <span className="u-mono mb-1.5 block text-ink/60">
         Sub-categorías que muestra · {selected.length}
       </span>
       <div className="grid gap-2">
@@ -1622,14 +1656,14 @@ function SubcategoryPicker({
                 <span className="block truncate font-medium">
                   {cat?.name ?? "Categoría eliminada"}
                 </span>
-                <span className="u-mono block text-ink/45">
+                <span className="u-mono block text-ink/60">
                   {cat?.note ?? `id ${id} · ya no existe en Menú`}
                 </span>
               </span>
               <button
                 type="button"
                 onClick={() => onChange(selected.filter((x) => x !== id))}
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/50 transition-colors hover:border-mango-deep hover:text-mango-deep"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
                 aria-label={`Quitar ${cat?.name ?? id}`}
               >
                 ×
@@ -1682,11 +1716,11 @@ function ProductPicker({
 
   return (
     <div>
-      <span className="u-mono mb-1.5 block text-ink/45">
+      <span className="u-mono mb-1.5 block text-ink/60">
         {label} · {chosen.length}
       </span>
       {chosen.length === 0 ? (
-        <p className="u-mono rounded-2xl border-[1.5px] border-dashed border-ink/20 px-4 py-3 normal-case tracking-[0.01em] text-ink/40">
+        <p className="u-mono rounded-2xl border-[1.5px] border-dashed border-ink/20 px-4 py-3 normal-case tracking-[0.01em] text-ink/60">
           {emptyHint}
         </p>
       ) : (
@@ -1703,7 +1737,7 @@ function ProductPicker({
               />
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{p.name}</span>
-                <span className="u-mono block text-ink/45">
+                <span className="u-mono block text-ink/60">
                   desde {money(fromPrice(p, priceCtx))}
                   {p.soldOut ? " · agotado" : ""}
                 </span>
@@ -1711,7 +1745,7 @@ function ProductPicker({
               <button
                 type="button"
                 onClick={() => onChange(selected.filter((id) => id !== p.id))}
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/50 transition-colors hover:border-mango-deep hover:text-mango-deep"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
                 aria-label={`Quitar ${p.name}`}
               >
                 ×
@@ -1740,7 +1774,7 @@ function ProductPicker({
           </div>
         </div>
       ) : (
-        <p className="u-mono mt-2 normal-case tracking-[0.01em] text-ink/35">
+        <p className="u-mono mt-2 normal-case tracking-[0.01em] text-ink/60">
           Ya están todos los productos del menú en esta caja.
         </p>
       )}
@@ -1753,7 +1787,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="u-mono mt-2 min-h-11 w-full rounded-2xl border-[1.5px] border-dashed border-ink/25 px-4 text-ink/50 transition-colors hover:border-ink hover:text-ink"
+      className="u-mono mt-2 min-h-11 w-full rounded-2xl border-[1.5px] border-dashed border-ink/25 px-4 text-ink/60 transition-colors hover:border-ink hover:text-ink"
     >
       + {label}
     </button>
@@ -1867,7 +1901,7 @@ function ListButton({
       disabled={disabled}
       aria-label={label}
       title={label}
-      className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/50 transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
+      className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
         danger ? "hover:border-mango-deep hover:text-mango-deep" : "hover:border-ink hover:text-ink"
       }`}
     >
@@ -1936,7 +1970,7 @@ function ArtSizer({
         <button
           type="button"
           onClick={() => onChange(ART_SCALE.default)}
-          className="u-mono justify-self-start text-ink/50 underline-offset-4 hover:text-ink hover:underline"
+          className="u-mono justify-self-start text-ink/60 underline-offset-4 hover:text-ink hover:underline"
         >
           Volver al tamaño normal
         </button>
@@ -1988,7 +2022,7 @@ function PhotoSizer({
         <button
           type="button"
           onClick={() => onChange(PHOTO_SCALE.default)}
-          className="u-mono justify-self-start text-ink/50 underline-offset-4 hover:text-ink hover:underline"
+          className="u-mono justify-self-start text-ink/60 underline-offset-4 hover:text-ink hover:underline"
         >
           Volver al tamaño normal
         </button>
@@ -2022,7 +2056,7 @@ function ProductPrices({
 
   if (sizes.length === 0) {
     return (
-      <p className="u-mono normal-case tracking-[0.01em] text-ink/35">
+      <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
         No hay tamaños. Créalos en «Precios y adicionales».
       </p>
     );
@@ -2058,7 +2092,7 @@ function ProductPrices({
 
       {own ? (
         <div>
-          <span className="u-mono mb-1.5 block text-ink/45">
+          <span className="u-mono mb-1.5 block text-ink/60">
             {catHasPrices ? "Precios de esta bebida" : "Precio por tamaño"}
           </span>
           <Row cols={sizes.length > 2 ? 3 : 2}>
@@ -2076,7 +2110,7 @@ function ProductPrices({
               />
             ))}
           </Row>
-          <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/40">
+          <p className="u-mono mt-1.5 normal-case tracking-[0.01em] text-ink/60">
             {catHasPrices
               ? "Vacío = esta bebida no se vende en ese tamaño."
               : `«${category.name}» no tiene precios todavía. Ponlos en la categoría y todas sus bebidas los usarán.`}

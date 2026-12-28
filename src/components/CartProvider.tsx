@@ -12,6 +12,8 @@ import {
 import {
   MAX_QTY,
   lineKey,
+  refreshLines,
+  savings,
   totals,
   unitPrice,
   type CartLine,
@@ -60,6 +62,8 @@ type CartState = {
   lines: CartLine[];
   count: number;
   subtotal: number;
+  /** Lo que se ahorra con ofertas y descuentos. */
+  saved: number;
   delivery: number;
   total: number;
   freeDelivery: boolean;
@@ -88,8 +92,12 @@ const Ctx = createContext<CartState | null>(null);
 type Persisted = { lines: CartLine[]; mode: DeliveryMode; storeId: string };
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const { toppings, sizes, pricing, stores } = useSite();
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const site = useSite();
+  const { toppings, pricing, stores } = site;
+  const [stored, setLines] = useState<CartLine[]>([]);
+  // Lo guardado puede tener días: los precios que se ven, y los que se mandan a
+  // cobrar, son siempre los publicados ahora.
+  const lines = useMemo(() => refreshLines(stored, site), [stored, site]);
   const [mode, setMode] = useState<DeliveryMode>("envio");
   // El equipo edita las sedes: puede no quedar ninguna en el momento del render.
   const [storeId, setStoreId] = useState(stores[0]?.id ?? "");
@@ -249,6 +257,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return {
       lines,
       ...t,
+      saved: savings(lines, toppings),
       mode,
       storeId,
       open,
@@ -269,6 +278,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     };
   }, [
     lines,
+    toppings,
     mode,
     pricing,
     storeId,

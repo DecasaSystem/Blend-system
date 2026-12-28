@@ -7,6 +7,7 @@ import Logo from "./Logo";
 import { useCart } from "./CartProvider";
 
 const LINKS = [
+  { href: "/", label: "Inicio" },
   { href: "/menu", label: "Menú" },
   { href: "/#del-dia", label: "Del día" },
   { href: "/#constructor", label: "Arma tu blend" },
@@ -16,6 +17,9 @@ const LINKS = [
 
 /** Sólo las páginas se marcan como actuales; las anclas de la portada no. */
 const isPage = (href: string) => !href.includes("#");
+
+/** Ya se está en esa página: el enlace no lleva a ningún lado nuevo, así que sube. */
+const toTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
 // En el servidor no hay nada que medir y React avisa si se usa el de layout.
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -64,8 +68,7 @@ export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
             href="/"
             prefetch
             onClick={() => {
-              // En la portada el enlace no lleva a ningún lado nuevo: sube.
-              if (pathname === "/") window.scrollTo({ top: 0, behavior: "smooth" });
+              if (pathname === "/") toTop();
             }}
             className="group flex min-h-11 items-center gap-2.5"
             aria-label="BLEND, inicio"
@@ -184,13 +187,16 @@ export default function Nav({ signedIn = false }: { signedIn?: boolean }) {
           </div>
 
           <ul className="mt-4 grid gap-1">
-            {[{ href: "/", label: "Inicio" }, ...LINKS].map((l) => {
+            {LINKS.map((l) => {
               const here = isPage(l.href) && pathname === l.href;
               return (
                 <li key={l.href}>
                   <Link
                     href={l.href}
-                    onClick={() => setSheet(false)}
+                    onClick={() => {
+                      setSheet(false);
+                      if (here) toTop();
+                    }}
                     aria-current={here ? "page" : undefined}
                     className={`u-display flex min-h-12 items-center rounded-2xl px-3 py-2.5 text-[2rem] transition-colors duration-100 ${
                       here ? "bg-ink text-paper" : "active:bg-paper-2"
@@ -266,8 +272,9 @@ function DesktopLinks({ pathname }: { pathname: string }) {
               href={l.href}
               // Las páginas se traen enteras antes del clic: el cambio es inmediato.
               prefetch={isPage(l.href) ? true : undefined}
+              onClick={here ? toTop : undefined}
               aria-current={here ? "page" : undefined}
-              className={`relative flex min-h-10 items-center rounded-full px-4 text-[0.95rem] font-medium transition-colors duration-150 ${
+              className={`relative flex min-h-10 items-center rounded-full px-3 text-[0.95rem] xl:px-4 font-medium transition-colors duration-150 ${
                 here ? "text-paper" : "text-ink/75 hover:bg-ink/8 hover:text-ink"
               }`}
             >

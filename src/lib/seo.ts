@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { saleFrom } from "./cart";
 import type { SiteContent } from "./site";
 
 /**
@@ -195,9 +196,12 @@ export function websiteJsonLd(site: SiteContent) {
   };
 }
 
-function lowestPrice(prices: Record<string, number>) {
-  const values = Object.values(prices).filter((n) => n > 0);
-  return values.length ? Math.min(...values) : undefined;
+/**
+ * El precio que se anuncia: el mismo que enseña la tarjeta, con el de su
+ * categoría y su descuento. Google compara los dos y castiga si no coinciden.
+ */
+function lowestPrice(product: SiteContent["products"][number], site: SiteContent) {
+  return saleFrom(product, site).price || undefined;
 }
 
 /** Menu: las categorías y bebidas del catálogo publicado. */
@@ -225,7 +229,7 @@ export function menuJsonLd(site: SiteContent) {
           offers: {
             "@type": "Offer",
             priceCurrency: "COP",
-            price: lowestPrice(p.prices),
+            price: lowestPrice(p, site),
             availability: "https://schema.org/InStock",
           },
         })),
@@ -261,7 +265,7 @@ export function productsJsonLd(site: SiteContent) {
           "@type": "Offer",
           url: `${origin}/menu`,
           priceCurrency: "COP",
-          price: lowestPrice(p.prices),
+          price: lowestPrice(p, site),
           availability: p.soldOut
             ? "https://schema.org/OutOfStock"
             : "https://schema.org/InStock",

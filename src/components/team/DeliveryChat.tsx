@@ -55,7 +55,7 @@ export default function DeliveryChat({ order, onClose }: { order: Order; onClose
             <p className="truncate font-semibold leading-tight">
               {order.customer.name} · {order.id}
             </p>
-            <p className="u-mono truncate normal-case tracking-[0.01em] text-ink/45">
+            <p className="u-mono truncate normal-case tracking-[0.01em] text-ink/60">
               {order.customer.address}
             </p>
           </div>

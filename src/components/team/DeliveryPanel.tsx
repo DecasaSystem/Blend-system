@@ -125,16 +125,15 @@ export default function DeliveryPanel({
   const tracking = useCourierTracking(enCamino.length > 0);
 
   return (
-    <main className="min-h-svh bg-paper-2 pb-16">
-      <header className="sticky top-0 z-40 border-b-[1.5px] border-ink bg-paper/95 backdrop-blur">
+    <main className="team min-h-svh bg-paper-2 pb-16">
+      <header className="sticky top-0 z-40 border-b-[1.5px] border-ink bg-paper">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <Logo size={30} />
           <div className="min-w-0">
             <p className="u-display text-xl leading-none">Reparto</p>
-            <p className="u-mono truncate text-ink/45">{user.name}</p>
+            <p className="u-mono truncate text-ink/60">{user.name}</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <PushToggle compact what="cuando te asignen un domicilio o un cliente te escriba" />
             {user.role === "admin" ? (
               <Link
                 href="/equipo"
@@ -156,6 +155,20 @@ export default function DeliveryPanel({
       </header>
 
       <div className="mx-auto max-w-3xl px-4 py-5">
+        <p className="mb-5 text-[1.1rem] leading-snug text-ink/75">
+          {enCamino.length > 0
+            ? `Llevas ${enCamino.length === 1 ? "un pedido" : `${enCamino.length} pedidos`}. Toca «Entregado» cuando lo tenga el cliente.`
+            : saliendo.some((o) => o.status === "listo")
+              ? "Tienes un pedido listo. Recógelo en la barra y toca «Salí con el pedido»."
+              : saliendo.length > 0
+                ? "La barra está preparando tu pedido. Te avisamos aquí cuando esté listo."
+                : board.available.length > 0
+                  ? "Hay domicilios sin repartidor. Toca «Tomar» en el que vayas a llevar."
+                  : "No hay domicilios por ahora. Esta pantalla se actualiza sola."}
+        </p>
+        <div className="-mt-1 mb-6 empty:hidden">
+          <PushToggle compact what="cuando te asignen un domicilio o un cliente te escriba" />
+        </div>
         {offline ? (
           <p className="u-mono mb-4 rounded-2xl border-[1.5px] border-mango-deep bg-mango/10 px-4 py-3 text-mango-deep">
             Sin conexión. Se vuelve a intentar solo.
@@ -186,7 +199,7 @@ export default function DeliveryPanel({
               busy={busy === o.id}
               actions={[
                 {
-                  label: "Entregado ✓",
+                  label: "Entregado",
                   primary: true,
                   onClick: () => run(o.id, () => completeDelivery(o.id)),
                 },
@@ -259,10 +272,10 @@ export default function DeliveryPanel({
         <section className="mt-8 border-t-[1.5px] border-ink/15 pt-6">
           <div className="flex items-baseline gap-3">
             <h2 className="u-display text-2xl">Entregados hoy</h2>
-            <span className="u-mono text-ink/45">{board.doneToday.length}</span>
+            <span className="u-mono text-ink/60">{board.doneToday.length}</span>
           </div>
           {board.doneToday.length === 0 ? (
-            <p className="u-mono mt-3 normal-case tracking-[0.01em] text-ink/40">
+            <p className="u-mono mt-3 normal-case tracking-[0.01em] text-ink/60">
               Todavía ninguno.
             </p>
           ) : (
@@ -273,7 +286,7 @@ export default function DeliveryPanel({
                   className="u-mono flex items-center justify-between gap-3 rounded-xl border-[1.5px] border-ink/10 bg-white px-3.5 py-2.5 normal-case tracking-[0.01em] text-ink/60"
                 >
                   <span className="truncate">
-                    {o.id} · {o.customer.name}
+                    <b>{o.id}</b> {o.customer.name}
                   </span>
                   <span className="shrink-0">{formatClock(o.statusAt)}</span>
                 </li>
@@ -297,7 +310,7 @@ function TrackingStrip({ state, now }: { state: TrackingState; now: number }) {
   const ok = state.kind === "enviando";
   const text =
     state.kind === "enviando"
-      ? `El cliente te ve en el mapa · última posición hace ${Math.max(0, Math.round((now - state.at) / 1000))} s`
+      ? `El cliente te ve en el mapa. Última posición hace ${Math.max(0, Math.round((now - state.at) / 1000))} s`
       : state.kind === "buscando"
         ? "Buscando tu ubicación para que el cliente te vea venir…"
         : state.kind === "sin-permiso"
@@ -321,7 +334,7 @@ function TrackingStrip({ state, now }: { state: TrackingState; now: number }) {
       <span>
         {text}
         {ok ? (
-          <span className="mt-1 block text-ink/45">Deja esta pantalla abierta hasta entregar.</span>
+          <span className="mt-1 block text-ink/60">Deja esta pantalla abierta hasta entregar.</span>
         ) : null}
       </span>
     </p>
@@ -346,10 +359,10 @@ function Section({
       <div className="flex items-center gap-2.5">
         <span className="h-3 w-3 rounded-full" style={{ background: tone }} aria-hidden="true" />
         <h2 className="u-display text-2xl">{title}</h2>
-        <span className="u-mono text-ink/45">{count}</span>
+        <span className="u-mono text-ink/60">{count}</span>
       </div>
       {count === 0 ? (
-        <p className="u-mono mt-3 rounded-2xl border-[1.5px] border-dashed border-ink/15 px-4 py-5 text-center normal-case tracking-[0.01em] text-ink/40">
+        <p className="u-mono mt-3 rounded-2xl border-[1.5px] border-dashed border-ink/15 px-4 py-5 text-center normal-case tracking-[0.01em] text-ink/60">
           {empty}
         </p>
       ) : (
@@ -399,7 +412,7 @@ function DeliveryCard({
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="u-mono text-base tracking-[0.08em]">{order.id}</p>
-          <p className="u-mono mt-0.5 text-ink/40">
+          <p className="u-mono mt-0.5 text-ink/60">
             {formatClock(order.createdAt)}
             {store ? ` · sale de ${store}` : ""}
           </p>
@@ -430,7 +443,7 @@ function DeliveryCard({
           ))}
         </ul>
       ) : order.customer.notes ? (
-        <p className="u-mono mt-2 normal-case tracking-[0.01em] text-ink/55">
+        <p className="u-mono mt-2 normal-case tracking-[0.01em] text-ink/65">
           {order.customer.notes}
         </p>
       ) : null}
@@ -478,21 +491,21 @@ function DeliveryCard({
                   <span className="font-medium">
                     {l.qty}× {l.name}
                   </span>
-                  {detail ? <span className="text-ink/50"> · {detail}</span> : null}
+                  {detail ? <span className="text-ink/60"> · {detail}</span> : null}
                 </li>
               );
             })}
           </ul>
         </>
       ) : (
-        <p className="u-mono mt-2 text-ink/45">
+        <p className="u-mono mt-2 text-ink/60">
           {order.lines.reduce((n, l) => n + l.qty, 0)} bebidas · {money(order.total)}
         </p>
       )}
 
-      {waiting ? <p className="u-mono mt-3 text-ink/45">{waiting}</p> : null}
+      {waiting ? <p className="u-mono mt-3 text-ink/60">{waiting}</p> : null}
       {order.outAt ? (
-        <p className="u-mono mt-3 text-ink/45">
+        <p className="u-mono mt-3 text-ink/60">
           Saliste hace {mins < 1 ? "un momento" : `${mins} min`}
         </p>
       ) : null}

@@ -10,11 +10,15 @@ import {
   money,
   offerPriceOf,
   priceOf,
+  salePrice,
+  extraPrice,
+  extrasFor,
   sizesFor,
   toppingPrice,
   unitPrice,
   type LineOptions,
 } from "@/lib/cart";
+import DiscountTag from "./DiscountTag";
 import { useSite } from "./SiteProvider";
 import { useCollapsed } from "./useCollapsed";
 import type { Topping } from "@/lib/site";
@@ -65,18 +69,28 @@ export default function ProductSheet() {
    *
    * Con oferta del día se aplica la misma rebaja en todos los vasos: se fija
    * sobre el más pequeño y los demás guardan su diferencia de siempre.
+   *
+   * Sin oferta manda el descuento que tenga la bebida, si tiene.
    */
   const offer = sheet?.offer;
-  const basePrice = product
-    ? offer
-      ? offerPriceOf(product, offer.basePrice, options.size, site)
-      : priceOf(product, options.size, site)
-    : 0;
-  const offerLabel = editing?.offerLabel ?? offer?.offerLabel;
-  const listPrice = product && offerLabel ? priceOf(product, options.size, site) : undefined;
+  // Al editar una del día desde el carrito la hoja se abre sin la oferta: se
+  // reconoce por la línea, o enseñaría el precio completo.
+  const daily = (editing?.keySuffix ?? offer?.keySuffix) === "dia";
+  const dayPrice = daily && product ? site.dailyOffer[product.id]?.price : undefined;
+  const priceAt = (sizeId: string) => {
+    if (!product) return 0;
+    if (dayPrice !== undefined) return offerPriceOf(product, dayPrice, sizeId, site);
+    return salePrice(product, sizeId, site).price;
+  };
+  const discount =
+    product && !daily ? salePrice(product, options.size, site).discount : null;
+  const basePrice = priceAt(options.size);
+  const offerLabel = daily ? "Precio del día" : undefined;
+  const listPrice =
+    product && (daily || discount) ? priceOf(product, options.size, site) : undefined;
   const unit = useMemo(
-    () => unitPrice(basePrice, options, toppings),
-    [basePrice, options, toppings],
+    () => unitPrice(basePrice, options, extrasFor(toppings, discount)),
+    [basePrice, options, toppings, discount],
   );
 
   // Con muchos toppings la hoja se alargaba: primeros seis y «+N más».
@@ -188,6 +202,10 @@ export default function ProductSheet() {
                 <span className="sticker mb-2" style={{ background: "#8FD14F" }}>
                   {offerLabel}
                 </span>
+              ) : discount ? (
+                <span className="mb-2 inline-block">
+                  <DiscountTag discount={discount} named />
+                </span>
               ) : null}
               <h3 className="u-display text-[1.6rem] sm:text-4xl">{product.name}</h3>
               <p className="mt-1.5 line-clamp-2 text-[0.88rem] leading-snug text-ink/65 sm:mt-2 sm:line-clamp-none sm:text-base sm:leading-relaxed">
@@ -196,7 +214,14 @@ export default function ProductSheet() {
               {listPrice && listPrice > basePrice ? (
                 <p className="u-mono mt-2 text-ink/45">
                   {money(basePrice)}{" "}
-                  <span className="text-ink/35 line-through">{money(listPrice)}</span>
+                  <s className="text-ink/45">{money(listPrice)}</s>
+                </p>
+              ) : null}
+              {discount ? (
+                <p className="mt-1.5 text-[0.85rem] leading-snug text-matcha-deep">
+                  {discount.withExtras
+                    ? "El descuento también rebaja los toppings."
+                    : "El descuento es sobre la bebida; los toppings van aparte."}
                 </p>
               ) : null}
               {/* Por posición: hay bebidas con ingredientes repetidos. Las que no
@@ -232,11 +257,10 @@ export default function ProductSheet() {
                       {/* Cada vaso enseña lo que cuesta, no un recargo: es el
                           precio lo que cambia, no un extra que se suma. */}
                       <span className="u-mono mt-0.5 block opacity-70">
-                        {money(
-                          offer
-                            ? offerPriceOf(product, offer.basePrice, s.id, site)
-                            : priceOf(product, s.id, site),
-                        )}
+                        {money(priceAt(s.id))}
+                        {discount ? (
+                          <s className="ml-1.5 opacity-70">{money(priceOf(product, s.id, site))}</s>
+                        ) : null}
                       </span>
                     </Choice>
                   ))}
@@ -284,7 +308,11 @@ export default function ProductSheet() {
                     active={options.extras.includes(t.name)}
                     onClick={() => toggleExtra(t.name)}
                   >
-                    {t.name} <span className="text-ink/40">+{money(t.price)}</span>
+                    {t.name}{" "}
+                    <span className="opacity-60">+{money(extraPrice(t.price, discount))}</span>
+                    {discount?.withExtras ? (
+                      <s className="ml-1.5 opacity-60">{money(t.price)}</s>
+                    ) : null}
                   </Choice>
                 ))}
                 {toppingList.collapsible ? (
@@ -315,7 +343,12 @@ export default function ProductSheet() {
             {options.extras.length > 0 ? (
               <p className="u-mono mt-3 text-ink/45">
                 {money(basePrice)} + toppings{" "}
-                {money(options.extras.reduce((n, e) => n + toppingPrice(e, toppings), 0))}
+                {money(
+                  options.extras.reduce(
+                    (n, e) => n + extraPrice(toppingPrice(e, toppings), discount),
+                    0,
+                  ),
+                )}
               </p>
             ) : null}
           </div>
