@@ -8,9 +8,11 @@ import {
   SWEETNESS,
   defaultOptions,
   money,
-  offerPriceOf,
+  dayPrice,
   priceOf,
+  productDiscount,
   salePrice,
+  sizeNames,
   extraPrice,
   extrasFor,
   sizesFor,
@@ -38,6 +40,15 @@ export default function ProductSheet() {
   const productSizes = product ? sizesFor(product, site) : [];
   const firstSize = productSizes[0]?.id ?? "";
 
+  const offer = sheet?.offer;
+  // Al editar una del día desde el carrito la hoja se abre sin la oferta: se
+  // reconoce por la línea, o enseñaría el precio completo.
+  const daily = (editing?.keySuffix ?? offer?.keySuffix) === "dia";
+  const dayAt = (sizeId: string) =>
+    daily && product ? dayPrice(product, site.dailyOffer[product.id], sizeId, site) : null;
+  // Abre en el primer tamaño que tenga la oferta, que puede no ser el pequeño.
+  const offeredSize = productSizes.find((s) => dayAt(s.id) !== null)?.id;
+
   // El equipo puede quedarse sin bases o sin tamaños; la hoja no debe romperse.
   const blank = defaultOptions(builderBases[0]?.name ?? "", firstSize);
 
@@ -48,7 +59,7 @@ export default function ProductSheet() {
   // línea traía un tamaño que esta bebida ya no vende, pasa al primero que sí.
   useEffect(() => {
     if (!product) return;
-    const start = editing?.options ?? blank;
+    const start = editing?.options ?? { ...blank, size: sheet?.size ?? offeredSize ?? blank.size };
     setOptions(
       productSizes.some((s) => s.id === start.size) ? start : { ...start, size: firstSize },
     );
@@ -67,27 +78,27 @@ export default function ProductSheet() {
    * El precio depende del vaso, así que se recalcula cada vez que se cambia el
    * tamaño; no se puede fijar al abrir la hoja.
    *
-   * Con oferta del día se aplica la misma rebaja en todos los vasos: se fija
-   * sobre el más pequeño y los demás guardan su diferencia de siempre.
-   *
-   * Sin oferta manda el descuento que tenga la bebida, si tiene.
+   * La oferta del día y el descuento son de unos tamaños, no siempre de todos:
+   * en el que no tenga oferta manda su descuento, y si tampoco, su precio normal.
    */
-  const offer = sheet?.offer;
-  // Al editar una del día desde el carrito la hoja se abre sin la oferta: se
-  // reconoce por la línea, o enseñaría el precio completo.
-  const daily = (editing?.keySuffix ?? offer?.keySuffix) === "dia";
-  const dayPrice = daily && product ? site.dailyOffer[product.id]?.price : undefined;
-  const priceAt = (sizeId: string) => {
-    if (!product) return 0;
-    if (dayPrice !== undefined) return offerPriceOf(product, dayPrice, sizeId, site);
-    return salePrice(product, sizeId, site).price;
-  };
+  const priceAt = (sizeId: string) =>
+    product ? (dayAt(sizeId) ?? salePrice(product, sizeId, site).price) : 0;
+  const onOffer = dayAt(options.size) !== null;
   const discount =
-    product && !daily ? salePrice(product, options.size, site).discount : null;
+    product && !onOffer ? salePrice(product, options.size, site).discount : null;
   const basePrice = priceAt(options.size);
-  const offerLabel = daily ? "Precio del día" : undefined;
+  const offerLabel = onOffer ? "Precio del día" : undefined;
   const listPrice =
-    product && (daily || discount) ? priceOf(product, options.size, site) : undefined;
+    product && (onOffer || discount) ? priceOf(product, options.size, site) : undefined;
+  // Rebajada, pero no en el tamaño que se tiene elegido: se dice en cuál.
+  const elsewhere =
+    !product || onOffer || discount
+      ? null
+      : offeredSize
+        ? `El precio del día es en ${sizeNames(productSizes.filter((s) => dayAt(s.id) !== null))}.`
+        : productDiscount(product, site)
+          ? `Tiene ${productDiscount(product, site)!.discount.percent} % de descuento en ${sizeNames(productDiscount(product, site)!.sizes)}.`
+          : null;
   const unit = useMemo(
     () => unitPrice(basePrice, options, extrasFor(toppings, discount)),
     [basePrice, options, toppings, discount],
@@ -217,6 +228,9 @@ export default function ProductSheet() {
                   <s className="text-ink/45">{money(listPrice)}</s>
                 </p>
               ) : null}
+              {elsewhere ? (
+                <p className="mt-1.5 text-[0.88rem] leading-snug text-matcha-deep">{elsewhere}</p>
+              ) : null}
               {discount ? (
                 <p className="mt-1.5 text-[0.85rem] leading-snug text-matcha-deep">
                   {discount.withExtras
@@ -256,10 +270,10 @@ export default function ProductSheet() {
                       {s.label} · {s.volume}
                       {/* Cada vaso enseña lo que cuesta, no un recargo: es el
                           precio lo que cambia, no un extra que se suma. */}
-                      <span className="u-mono mt-0.5 block opacity-70">
+                      <span className="u-mono mt-0.5 flex flex-wrap gap-x-1.5 opacity-70">
                         {money(priceAt(s.id))}
-                        {discount ? (
-                          <s className="ml-1.5 opacity-70">{money(priceOf(product, s.id, site))}</s>
+                        {priceAt(s.id) < priceOf(product, s.id, site) ? (
+                          <s className="opacity-70">{money(priceOf(product, s.id, site))}</s>
                         ) : null}
                       </span>
                     </Choice>

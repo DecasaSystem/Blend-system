@@ -39,11 +39,19 @@ function clean(input: Discount): Omit<Discount, "id"> | { error: string } {
     1000,
   );
   if (productIds.length === 0) return { error: "Elige al menos un producto." };
+  const sizeIds = [
+    ...new Set(
+      (Array.isArray(input.sizeIds) ? input.sizeIds : []).filter(
+        (x) => typeof x === "string" && x.length <= 120,
+      ),
+    ),
+  ].slice(0, 50);
   return {
     name,
     percent,
     withExtras: input.withExtras === true,
     productIds,
+    sizeIds,
     active: input.active !== false,
   };
 }

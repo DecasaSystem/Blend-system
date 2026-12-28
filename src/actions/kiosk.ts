@@ -16,7 +16,7 @@ import {
   type KioskSession,
 } from "@/lib/kiosk";
 import { checkPasswordStrength } from "@/lib/password";
-import { requireUser } from "@/lib/session";
+import { destroySession, getSessionUser, requireStaff, requireUser } from "@/lib/session";
 import { loadSiteContent } from "./content";
 import { createOrder } from "@/lib/create-order";
 import { paymentsEnabled, startPayment } from "@/lib/payments";
@@ -64,6 +64,16 @@ async function limpiarFreno() {
   intentos.delete(ip);
 }
 
+/**
+ * Convierte este aparato en quiosco.
+ *
+ * Con la clave, o sin ella si en este mismo aparato hay entrado un
+ * administrador: es quien pone la clave, así que pedírsela no protege nada.
+ *
+ * Al hacerlo se cierra la sesión de equipo que hubiera aquí. La tablet queda
+ * en manos de los clientes, y con la sesión abierta cualquiera podría escribir
+ * /equipo y entrar al tablero.
+ */
 export async function unlockKiosk(
   password: string,
   storeId: string,
@@ -74,7 +84,7 @@ export async function unlockKiosk(
   }
 
   if (!(await kioskConfigured())) {
-    return { error: "El quiosco no está activado. Actívalo desde la vista de equipo." };
+    return { error: "El quiosco no está activado. Actívalo desde el equipo, en «Quiosco»." };
   }
 
   // La sede tiene que existir de verdad: si no, los pedidos irían a una barra
@@ -84,12 +94,15 @@ export async function unlockKiosk(
     return { error: "Elige una sede." };
   }
 
-  if (!(await checkKioskPassword(password))) {
+  const user = await getSessionUser();
+  const admin = user?.role === "admin";
+  if (!(admin && !password) && !(await checkKioskPassword(password))) {
     return { error: "Clave incorrecta." };
   }
 
   await limpiarFreno();
   await createKioskSession(storeId, label);
+  if (user) await destroySession();
   return { ok: true };
 }
 
@@ -309,8 +322,10 @@ async function requireAdmin() {
   return user;
 }
 
+/** La barra ve si está en marcha; la lista de pantallas, sólo un administrador. */
 export async function kioskStatus(): Promise<{ activo: boolean; pantallas: KioskRow[] }> {
-  await requireAdmin();
+  const user = await requireStaff();
+  if (user.role !== "admin") return { activo: await kioskConfigured(), pantallas: [] };
   const filas = await db
     .select()
     .from(kioskSessions)
@@ -335,18 +350,18 @@ export async function saveKioskPassword(password: string): Promise<KioskAdminRes
   if (flojo) return { error: flojo };
 
   await setKioskPassword(password, user.email);
-  return { ok: true, mensaje: "Clave del quiosco guardada. Las pantallas ya conectadas siguen." };
+  return { ok: true, mensaje: "Clave guardada. Las tablets ya conectadas siguen funcionando." };
 }
 
 export async function disableKiosk(): Promise<KioskAdminResult> {
   await requireAdmin();
   await clearKioskPassword();
-  return { ok: true, mensaje: "Quiosco desactivado y todas las pantallas desconectadas." };
+  return { ok: true, mensaje: "Clave quitada y todas las tablets desconectadas." };
 }
 
 /** Desconecta una pantalla concreta: la tablet que se quedó en un taxi. */
 export async function revokeKiosk(id: string): Promise<KioskAdminResult> {
   await requireAdmin();
   await db.delete(kioskSessions).where(eq(kioskSessions.id, id));
-  return { ok: true, mensaje: "Pantalla desconectada." };
+  return { ok: true, mensaje: "Tablet desconectada." };
 }

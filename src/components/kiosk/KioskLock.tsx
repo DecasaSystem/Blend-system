@@ -9,25 +9,36 @@ import { unlockKiosk } from "@/actions/kiosk";
 import type { Store } from "@/lib/content";
 
 /**
- * Desbloqueo de la pantalla.
+ * La puerta del quiosco: convierte este aparato en la pantalla del mostrador.
  *
- * Lo monta alguien del equipo una vez, cuando pone la tablet en el mostrador:
- * elige la sede, le da un nombre para reconocerla en /equipo, y escribe la
- * clave. A partir de ahí la pantalla se queda desbloqueada tres meses.
+ * La pasa alguien del equipo una vez por tablet. Si en este aparato ya entró un
+ * administrador no se le pide la clave; y a cualquiera del equipo que llegue
+ * sólo por curiosidad se le ofrece probarlo sin convertir nada.
  */
-export default function KioskLock({ stores, activo }: { stores: Store[]; activo: boolean }) {
+export default function KioskLock({
+  stores,
+  activo,
+  equipo,
+}: {
+  stores: Store[];
+  /** Si ya hay una clave puesta. */
+  activo: boolean;
+  /** Quien tenga abierta su cuenta de equipo en este aparato. */
+  equipo: { name: string; admin: boolean } | null;
+}) {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [storeId, setStoreId] = useState(stores[0]?.id ?? "");
-  const [label, setLabel] = useState("");
+  const [label, setLabel] = useState("Tablet del mostrador");
   const [error, setError] = useState<string | null>(null);
   const [pendiente, empezar] = useTransition();
+  const sinClave = Boolean(equipo?.admin);
 
   const enviar = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     empezar(async () => {
-      const res = await unlockKiosk(password, storeId, label);
+      const res = await unlockKiosk(sinClave ? "" : password, storeId, label);
       if ("error" in res) {
         setError(res.error);
         setPassword("");
@@ -47,108 +58,129 @@ export default function KioskLock({ stores, activo }: { stores: Store[]; activo:
         ]}
       />
 
-      <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center px-6 py-16">
+      <div className="relative mx-auto flex min-h-svh max-w-md flex-col justify-center px-6 py-12">
         <div className="flex items-center gap-3">
           <Logo size={34} />
           <span className="u-display text-3xl">BLEND</span>
-          <span className="u-mono ml-auto text-paper/40">Pide aquí</span>
         </div>
-
-        <h1 className="u-display mt-10 text-[clamp(2.2rem,8vw,3.4rem)]">
-          Pantalla de <span className="u-italic text-mango">autopedido</span>
-        </h1>
 
         {activo ? (
           <>
-            <p className="mt-4 text-paper/65">
-              Esto lo configura el equipo una vez. Después la pantalla se queda lista para que los
-              clientes pidan solos.
+            <h1 className="u-display mt-8 text-[clamp(2rem,8vw,3rem)]">
+              Poner el quiosco en este aparato
+            </h1>
+            <p className="mt-3 leading-relaxed text-paper/75">
+              Se hace una sola vez. Después esta pantalla queda lista para que los clientes pidan
+              solos.
             </p>
 
-            <form onSubmit={enviar} className="mt-8">
-              <label className="u-mono mb-2 block text-paper/50" htmlFor="sede">
-                Sede
+            <form onSubmit={enviar} className="mt-7 grid gap-4">
+              <label className="block">
+                <span className="mb-1.5 block font-medium">¿En qué sede está?</span>
+                <select
+                  value={storeId}
+                  onChange={(e) => setStoreId(e.target.value)}
+                  className={field}
+                >
+                  {stores.map((s) => (
+                    <option key={s.id} value={s.id} className="text-ink">
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                id="sede"
-                value={storeId}
-                onChange={(e) => setStoreId(e.target.value)}
-                className="w-full appearance-none rounded-full border-[1.5px] border-paper/30 bg-transparent px-5 py-3.5 text-base text-paper outline-none focus:border-paper"
-              >
-                {stores.map((s) => (
-                  <option key={s.id} value={s.id} className="text-ink">
-                    {s.name}
-                  </option>
-                ))}
-              </select>
 
-              <label className="u-mono mb-2 mt-4 block text-paper/50" htmlFor="etiqueta">
-                Nombre de la pantalla
+              <label className="block">
+                <span className="mb-1.5 block font-medium">Nombre de esta tablet</span>
+                <input
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  required
+                  maxLength={80}
+                  aria-describedby="tablet-nota"
+                  className={field}
+                />
+                <span id="tablet-nota" className="mt-1.5 block text-[0.92rem] text-paper/65">
+                  Sólo lo ve el equipo, para saber cuál es cuál.
+                </span>
               </label>
-              <input
-                id="etiqueta"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                required
-                placeholder="Tablet de la entrada"
-                className="w-full rounded-full border-[1.5px] border-paper/30 bg-transparent px-5 py-3.5 text-base text-paper outline-none placeholder:text-paper/35 focus:border-paper"
-              />
 
-              <label className="u-mono mb-2 mt-4 block text-paper/50" htmlFor="clave">
-                Clave del quiosco
-              </label>
-              <input
-                id="clave"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete="off"
-                placeholder="••••••••"
-                aria-describedby={error ? "quiosco-error" : undefined}
-                className={`w-full rounded-full border-[1.5px] bg-transparent px-5 py-3.5 text-base text-paper outline-none placeholder:text-paper/35 focus:border-paper ${
-                  error ? "border-mango" : "border-paper/30"
-                }`}
-              />
+              {sinClave ? null : (
+                <label className="block">
+                  <span className="mb-1.5 block font-medium">Clave del quiosco</span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    autoComplete="off"
+                    aria-describedby="clave-nota"
+                    className={field}
+                  />
+                  <span id="clave-nota" className="mt-1.5 block text-[0.92rem] text-paper/65">
+                    No es la de tu cuenta. La pone un administrador en el equipo, en «Quiosco».
+                  </span>
+                </label>
+              )}
 
               {error ? (
-                <p id="quiosco-error" className="u-mono mt-3 text-mango" role="alert">
+                <p className="font-medium text-mango" role="alert">
                   {error}
+                </p>
+              ) : null}
+
+              {equipo ? (
+                <p className="rounded-2xl border-[1.5px] border-paper/25 px-4 py-3 leading-snug text-paper/80">
+                  {sinClave ? `${equipo.name}, a ti no te pide clave. ` : ""}Al activarlo se cierra
+                  tu cuenta de equipo en este aparato, para que un cliente no entre al tablero.
                 </p>
               ) : null}
 
               <button
                 type="submit"
                 disabled={pendiente}
-                className="btn btn-mango mt-6 w-full disabled:opacity-60"
+                className="btn btn-mango w-full disabled:opacity-60"
               >
                 {pendiente ? (
                   <>
                     <CupLoader /> Un momento…
                   </>
                 ) : (
-                  "Activar esta pantalla"
+                  "Activar el quiosco aquí"
                 )}
               </button>
             </form>
           </>
         ) : (
-          <div className="mt-6 rounded-2xl border-[1.5px] border-paper/20 px-5 py-4 leading-relaxed text-paper/70">
-            <p>
-              El autopedido todavía no tiene clave. Un administrador la pone en{" "}
-              <span className="u-mono">/equipo → Cuentas → Autopedido del mostrador</span>; después
-              vuelve aquí y la escribe una vez.
+          <>
+            <h1 className="u-display mt-8 text-[clamp(2rem,8vw,3rem)]">
+              Al quiosco le falta la clave
+            </h1>
+            <p className="mt-3 leading-relaxed text-paper/75">
+              Un administrador la pone una sola vez en el equipo, en «Quiosco». Luego se vuelve a
+              esta página para dejar la tablet lista.
             </p>
-            <p className="u-mono mt-3 text-paper/45">
-              Ojo: el interruptor de «Contenido → Quiosco» sólo enciende la pantalla; no sustituye a
-              la clave.
-            </p>
-            <a href="/equipo" className="btn btn-sm btn-paper mt-4">
-              Ir a /equipo
+            <a href="/equipo?ver=quiosco" className="btn btn-mango mt-7 self-start">
+              Ir a ponerla
             </a>
-          </div>
+          </>
         )}
+
+        <p className="mt-6 flex flex-wrap gap-x-6 text-paper/80">
+          {equipo ? (
+            <a href="/quiosco?prueba=1" className={link}>
+              Sólo quiero probarlo
+            </a>
+          ) : null}
+          <a href="/equipo?ver=quiosco" className={link}>
+            Ir al equipo
+          </a>
+        </p>
       </div>
     </main>
   );
 }
+
+const field =
+  "w-full appearance-none rounded-2xl border-[1.5px] border-paper/40 bg-ink px-4 py-3.5 text-base text-paper outline-none placeholder:text-paper/45 focus:border-paper";
+const link = "inline-flex min-h-11 items-center underline underline-offset-4 hover:text-paper";

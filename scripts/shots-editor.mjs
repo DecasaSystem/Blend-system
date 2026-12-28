@@ -36,6 +36,7 @@ for (const d of [
   await page.waitForTimeout(400);
 
   // Carrusel con un slide abierto
+  await page.getByRole("button", { name: "Carrusel", exact: true }).click();
   await page.locator("details").first().locator("summary").click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/${d.name}-carrusel.png` });

@@ -5,8 +5,7 @@ import { useSearchParams } from "next/navigation";
 import ProductCard from "./ProductCard";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
-import { saleFrom } from "@/lib/cart";
-import { discountFor } from "@/lib/discounts";
+import { productDiscount, saleFrom } from "@/lib/cart";
 import type { Product } from "@/lib/content";
 import { recommendedProducts } from "@/lib/recommended";
 import { categoryHref, ON_SALE } from "@/lib/routes";
@@ -31,8 +30,8 @@ export default function MenuSection() {
    */
   const wanted = useSearchParams().get("cat");
   const onSale = useMemo(
-    () => products.filter((p) => discountFor(p.id, site.discounts)),
-    [products, site.discounts],
+    () => products.filter((p) => productDiscount(p, site)),
+    [products, site],
   );
   const known = wanted === ON_SALE ? onSale.length > 0 : categories.some((c) => c.id === wanted);
   const cat = known ? (wanted as string) : "todo";

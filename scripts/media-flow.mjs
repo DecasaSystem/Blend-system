@@ -89,7 +89,7 @@ try {
   await login(admin, URL, user);
   await admin.getByRole("tab", { name: /Contenido/ }).click();
   await admin.waitForTimeout(600);
-  await admin.getByRole("button", { name: "Carrusel" }).click();
+  await admin.getByRole("button", { name: "Carrusel", exact: true }).click();
   await admin.locator("details").first().locator("summary").click();
 
   const campo = admin.getByPlaceholder("Pega la URL de la foto").first();

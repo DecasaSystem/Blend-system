@@ -205,6 +205,8 @@ export const discounts = pgTable("discounts", {
   /** ¿Rebaja también los adicionales? */
   withExtras: boolean("with_extras").notNull().default(false),
   productIds: jsonb("product_ids").$type<string[]>().notNull(),
+  /** Tamaños del vaso en que rebaja. Vacío: en todos. */
+  sizeIds: jsonb("size_ids").$type<string[]>().notNull().default([]),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

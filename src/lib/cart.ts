@@ -172,21 +172,50 @@ export type Sale = {
   discount: Discount | null;
 };
 
-const saleOf = (productId: string, list: number, ctx: SellCtx): Sale => {
-  const discount = discountFor(productId, ctx.discounts);
-  return { price: discount ? cut(list, discount.percent) : list, list, discount };
-};
-
-/** El precio de venta de una bebida en un tamaño, con su descuento si tiene. */
-export const salePrice = (
+/**
+ * El precio de venta de una bebida en un tamaño, con el descuento que tenga ahí:
+ * el mismo producto puede estar rebajado en 16 oz y en 12 oz no.
+ */
+export function salePrice(
   product: Priced & { id: string },
   sizeId: string | undefined,
   ctx: SellCtx,
-) => saleOf(product.id, priceOf(product, sizeId, ctx), ctx);
+): Sale {
+  const size = sizePrice(product, sizeId, ctx) === null ? firstSizeId(product, ctx) : sizeId!;
+  const list = priceOf(product, size, ctx);
+  const discount = discountFor(product.id, size, ctx.discounts);
+  return { price: discount ? cut(list, discount.percent) : list, list, discount };
+}
 
-/** Lo mismo para el precio «desde» que anuncian las tarjetas. */
-export const saleFrom = (product: Priced & { id: string }, ctx: SellCtx) =>
-  saleOf(product.id, fromPrice(product, ctx), ctx);
+/** Lo mismo para el precio «desde» que anuncian las tarjetas: el tamaño que menos cuesta. */
+export function saleFrom(product: Priced & { id: string }, ctx: SellCtx): Sale {
+  const all = sizesFor(product, ctx).map((s) => salePrice(product, s.id, ctx));
+  return all.reduce((best, x) => (x.price < best.price ? x : best), all[0] ?? NO_SALE);
+}
+const NO_SALE: Sale = { price: 0, list: 0, discount: null };
+
+/**
+ * El descuento con el que se anuncia una bebida y en qué tamaños lo tiene. Si
+ * en cada tamaño manda uno distinto, el de mayor porcentaje.
+ */
+export function productDiscount(product: Priced & { id: string }, ctx: SellCtx) {
+  const sold = sizesFor(product, ctx);
+  const each = sold.map((size) => ({ size, discount: discountFor(product.id, size.id, ctx.discounts) }));
+  const discount = each.reduce<Discount | null>(
+    (best, x) => (x.discount && (!best || x.discount.percent > best.percent) ? x.discount : best),
+    null,
+  );
+  if (!discount) return null;
+  const sizes = each.filter((x) => x.discount?.id === discount.id).map((x) => x.size);
+  return { discount, sizes, partial: sizes.length < sold.length };
+}
+
+/** «12 oz», «12 oz y 16 oz», «12 oz, 16 oz y 22 oz». */
+export const sizeNames = (sizes: Pick<Size, "volume" | "label">[]) =>
+  sizes
+    .map((s) => s.volume || s.label)
+    .join(", ")
+    .replace(/, ([^,]*)$/, " y $1");
 
 /** Lo que cuesta un adicional puesto en esa bebida. */
 export const extraPrice = (price: number, discount: Discount | null) =>
@@ -225,50 +254,87 @@ export function unitPrice(
   return basePrice + options.extras.reduce((n, name) => n + toppingPrice(name, toppings), 0);
 }
 
+/** Una oferta del día, como la guarda el equipo. */
+type Offer = { price: number; prices?: Record<string, number> };
+
 /**
- * El precio del día en un vaso concreto.
+ * El precio del día de una bebida en un tamaño, o null si en ese no hay oferta
+ * (y entonces va a su precio normal).
  *
- * La oferta se fija sobre el primer tamaño en que se vende la bebida; los
- * demás mantienen la misma diferencia que tienen a precio de lista. Así
- * rebajar el pequeño no regala el grande ni al revés.
+ * Las ofertas de antes traían un solo precio, sin decir de qué vaso: era el del
+ * primero, y los demás guardaban la diferencia de siempre. Siguen valiendo así
+ * hasta que el equipo les ponga precio por tamaño.
  */
-export function offerPriceOf(
+export function dayPrice(
   product: Priced,
-  offerBase: number,
+  offer: Offer | null | undefined,
   sizeId: string | undefined,
   ctx: PriceCtx,
-) {
-  return offerBase + priceOf(product, sizeId, ctx) - priceOf(product, firstSizeId(product, ctx), ctx);
+): number | null {
+  const list = sizePrice(product, sizeId, ctx);
+  if (!offer || list === null) return null;
+  const price = offer.prices
+    ? offer.prices[sizeId!]
+    : offer.price > 0
+      ? offer.price + list - priceOf(product, firstSizeId(product, ctx), ctx)
+      : undefined;
+  return isPrice(price) && price > 0 ? price : null;
+}
+
+/** Los tamaños en oferta de una bebida del día, con lo que valen hoy y siempre. */
+export function daySizes(product: Priced, offer: Offer | null | undefined, ctx: PriceCtx) {
+  return sizesFor(product, ctx).flatMap((size) => {
+    const price = dayPrice(product, offer, size.id, ctx);
+    return price === null ? [] : [{ size, price, list: priceOf(product, size.id, ctx) }];
+  });
 }
 
 /**
- * El precio de lista contra el que compite la oferta: el del primer vaso en
- * que se vende, que es el que la tienda enseña tachado. No es `fromPrice` (el
- * más barato) ni `product.price` (de antes de los precios por tamaño).
+ * Lo que hace falta para vender una bebida a su precio del día, o null si hoy
+ * no tiene. `first` es el tamaño con el que se anuncia y se agrega de un toque.
+ * Lo usan la portada y el quiosco.
  */
-export const offerListPrice = (product: Priced, ctx: PriceCtx) =>
-  priceOf(product, firstSizeId(product, ctx), ctx);
+export function dayDeal(product: Product, offer: (Offer & { left: number }) | undefined, ctx: PriceCtx) {
+  const sizes = daySizes(product, offer, ctx);
+  if (!offer || sizes.length === 0) return null;
+  const first = sizes[0];
+  return {
+    sizes,
+    first,
+    left: offer.left,
+    line: {
+      basePrice: first.price,
+      listPrice: first.list,
+      offerLabel: "Precio del día",
+      maxQty: offer.left,
+      // Separa esta línea de la misma bebida a precio de lista.
+      keySuffix: "dia",
+    },
+  };
+}
 
 /**
- * Las bebidas del día cuya «oferta» no baja el precio. Pasa al escribirla mal,
- * y también al bajar el precio en el menú sin acordarse de la oferta.
+ * Las bebidas del día cuya «oferta» no baja el precio, y en qué tamaños. Pasa
+ * al escribirla mal, y también al bajar el precio en el menú sin acordarse de
+ * la oferta.
  */
 export function badOffers(site: {
   sizes: Size[];
   categories: Category[];
   products: Product[];
   dailyIds: string[];
-  dailyOffer: Record<string, { price: number }>;
+  dailyOffer: Record<string, Offer>;
   discounts: Discount[];
 }) {
   return [...new Set(site.dailyIds)].flatMap((id) => {
     const product = site.products.find((p) => p.id === id);
-    const offer = site.dailyOffer[id];
-    if (!product || !offer) return [];
-    // Con descuento prendido, lo que cuesta en el menú es menos que su lista.
-    const normal = salePrice(product, firstSizeId(product, site), site).price;
-    // Sin precio normal no hay con qué comparar: ese aviso es otro.
-    return normal > 0 && offer.price >= normal ? [{ id, over: offer.price - normal, normal }] : [];
+    if (!product) return [];
+    const sizes = daySizes(product, site.dailyOffer[id], site).flatMap(({ size, price }) => {
+      // Con descuento prendido, lo que cuesta en el menú es menos que su lista.
+      const normal = salePrice(product, size.id, site).price;
+      return price >= normal ? [{ size, over: price - normal, normal }] : [];
+    });
+    return sizes.length > 0 ? [{ id, sizes }] : [];
   });
 }
 
@@ -498,10 +564,13 @@ export function repriceLines(
     if (lista === null) {
       return { error: `«${product.name}» ya no se vende en ese tamaño. Elígelo de nuevo.` };
     }
-    // La oferta del día y el descuento no se suman: la del día ya es un precio rebajado.
-    const { price, discount } = offerValid
-      ? { price: offerPriceOf(product, offer.price, options?.size, site), discount: null }
-      : salePrice(product, options?.size, site);
+    // La oferta del día y el descuento no se suman: la del día ya es un precio
+    // rebajado. Y sólo vale en los tamaños que la tienen; en otro, el normal.
+    const today = offerValid ? dayPrice(product, offer, options?.size, site) : null;
+    const { price, discount } =
+      today !== null
+        ? { price: today, discount: null }
+        : salePrice(product, options?.size, site);
 
     out.push({
       ...line,
@@ -509,8 +578,8 @@ export function repriceLines(
       color: product.color,
       options,
       basePrice: price,
-      listPrice: offerValid || discount ? lista : undefined,
-      offerLabel: offerValid ? "Precio del día" : discount ? discountLabel(discount) : undefined,
+      listPrice: today !== null || discount ? lista : undefined,
+      offerLabel: today !== null ? "Precio del día" : discount ? discountLabel(discount) : undefined,
       maxQty: offerValid ? offer.left : undefined,
       unitPrice: unitPrice(price, options, extrasFor(site.toppings, discount)),
       qty: Math.min(qty, cap),

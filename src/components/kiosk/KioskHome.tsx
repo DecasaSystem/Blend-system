@@ -4,7 +4,7 @@ import Logo from "../Logo";
 import type { KioskCategory } from "@/lib/content";
 
 /**
- * Menú principal del quiosco: las tres cajas grandes.
+ * Menú principal del quiosco: los botones grandes.
  *
  * Una sola decisión por pantalla, botones del tamaño de la palma. Cada caja
  * abre el catálogo filtrado de KioskOrder.
@@ -13,12 +13,15 @@ export default function KioskHome({
   cajas,
   tienda,
   etiqueta,
+  salida,
   onElegir,
   onVolver,
 }: {
   cajas: KioskCategory[];
   tienda: string;
   etiqueta: string;
+  /** El candado para cerrar el quiosco. */
+  salida: React.ReactNode;
   onElegir: (id: string) => void;
   onVolver: () => void;
 }) {
@@ -31,6 +34,7 @@ export default function KioskHome({
           <span className="u-mono ml-auto text-ink/40">
             {tienda} · {etiqueta}
           </span>
+          {salida}
         </div>
       </header>
 

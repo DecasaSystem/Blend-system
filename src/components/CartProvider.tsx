@@ -54,9 +54,14 @@ export type SheetOffer = {
   keySuffix: string;
 };
 
-type SheetTarget = { product: Product; lineKey?: string; offer?: SheetOffer } | null;
+type SheetTarget = ({ product: Product } & OpenSheetOptions) | null;
 
-export type OpenSheetOptions = { lineKey?: string; offer?: SheetOffer };
+export type OpenSheetOptions = {
+  lineKey?: string;
+  offer?: SheetOffer;
+  /** El tamaño con el que se abre; si no, el primero en que se vende. */
+  size?: string;
+};
 
 type CartState = {
   lines: CartLine[];
@@ -242,7 +247,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const clear = useCallback(() => setLines([]), []);
 
   const openSheet = useCallback((product: Product, opts?: OpenSheetOptions) => {
-    setSheet({ product, lineKey: opts?.lineKey, offer: opts?.offer });
+    setSheet({ product, lineKey: opts?.lineKey, offer: opts?.offer, size: opts?.size });
   }, []);
 
   const closeSheet = useCallback(() => setSheet(null), []);

@@ -8,7 +8,7 @@ import PanelHead from "./PanelHead";
 import { reloadIfStale } from "./useOrders";
 import { useSite } from "../SiteProvider";
 import { deleteDiscount, saveDiscount, setDiscountActive } from "@/actions/discounts";
-import { fromPrice, money } from "@/lib/cart";
+import { fromPrice, money, sizeNames, sizePrice, sizesFor } from "@/lib/cart";
 import {
   cut,
   discountFor,
@@ -17,7 +17,7 @@ import {
   percentLabel,
   type Discount,
 } from "@/lib/discounts";
-import type { Product } from "@/lib/content";
+import type { Product, Size } from "@/lib/content";
 import { normalize } from "@/lib/search";
 
 /**
@@ -35,6 +35,7 @@ const BLANK: Discount = {
   percent: 15,
   withExtras: false,
   productIds: [],
+  sizeIds: [],
   active: true,
 };
 
@@ -136,6 +137,7 @@ export default function DiscountsPanel() {
               key={d.id}
               discount={d}
               products={site.products}
+              sizes={site.sizes}
               pending={pending}
               onEdit={() => open(d)}
               onToggle={() =>
@@ -173,6 +175,7 @@ function FirstTime({ onCreate }: { onCreate: () => void }) {
         <h2 className="u-display text-[1.7rem]">Todavía no hay descuentos</h2>
         <ol className="mt-4 grid list-decimal gap-1.5 pl-5 leading-snug text-ink/75 marker:font-semibold marker:text-ink">
           <li>Pon el porcentaje.</li>
+          <li>Elige si es para todas las medidas del vaso o sólo para algunas.</li>
           <li>Di si rebaja sólo la bebida o también sus adicionales.</li>
           <li>Marca los productos. Puedes usar el mismo descuento en todos los que quieras.</li>
         </ol>
@@ -188,6 +191,7 @@ function FirstTime({ onCreate }: { onCreate: () => void }) {
 function Ticket({
   discount: d,
   products,
+  sizes,
   pending,
   onEdit,
   onToggle,
@@ -195,12 +199,14 @@ function Ticket({
 }: {
   discount: Discount;
   products: Product[];
+  sizes: Size[];
   pending: boolean;
   onEdit: () => void;
   onToggle: () => void;
   onDelete: () => void;
 }) {
   const chosen = products.filter((p) => d.productIds.includes(p.id));
+  const only = sizes.filter((s) => d.sizeIds.includes(s.id));
   return (
     <li className="stamp-in flex overflow-hidden rounded-[22px] border-[1.5px] border-ink bg-white">
       <div
@@ -230,7 +236,9 @@ function Ticket({
         <p className="mt-1 leading-snug text-ink/70">
           {chosen.length === 0
             ? "Ninguno de sus productos sigue en el menú."
-            : `${plural(chosen.length)}. ${
+            : d.sizeIds.length > 0 && only.length === 0
+              ? "La medida del vaso que tenía ya no existe. Edítalo para elegir otra."
+              : `${plural(chosen.length)}, ${only.length > 0 ? `sólo en ${sizeNames(only)}` : "en todas las medidas"}. ${
                 d.withExtras ? "También rebaja los adicionales." : "Los adicionales van completos."
               }`}
         </p>
@@ -339,8 +347,14 @@ function Editor({
   onCancel: () => void;
 }) {
   const site = useSite();
-  const { products, categories, toppings, dailyIds } = site;
-  const [d, setD] = useState(initial);
+  const { products, categories, toppings, dailyIds, sizes } = site;
+  // Las medidas que ya no existen no vuelven al guardar.
+  const [d, setD] = useState(() => ({
+    ...initial,
+    sizeIds: initial.sizeIds.filter((id) => sizes.some((s) => s.id === id)),
+  }));
+  // Aparte de la lista: «sólo algunas» sin ninguna marcada no puede significar todas.
+  const [some, setSome] = useState(initial.sizeIds.length > 0);
   // Aparte del número para poder borrar el campo y escribir otro.
   const [typed, setTyped] = useState(String(initial.percent));
   const [query, setQuery] = useState("");
@@ -360,6 +374,10 @@ function Editor({
     () => products.filter((p) => fromPrice(p, site) > 0),
     [products, site],
   );
+  /** Las medidas de esa bebida que baja este descuento. */
+  const cutSizes = (p: Product) =>
+    sizesFor(p, site).filter((s) => !some || d.sizeIds.includes(s.id));
+  const priceIn = (p: Product, s: Size) => sizePrice(p, s.id, site) ?? 0;
   const chosen = sellable.filter((p) => d.productIds.includes(p.id));
   const q = normalize(query.trim());
   const shown = sellable.filter(
@@ -383,25 +401,37 @@ function Editor({
   };
 
   // El ejemplo va con un producto de verdad y un adicional de verdad.
-  const example = chosen.find((p) => !noteFor(p)) ?? chosen[0] ?? sellable[0];
+  const fits = (p: Product) => cutSizes(p).length > 0;
+  const example =
+    chosen.find((p) => fits(p) && !noteFor(p)) ?? chosen.find(fits) ?? sellable.find(fits) ?? sellable[0];
+  const exampleSize = example ? (cutSizes(example)[0] ?? sizesFor(example, site)[0]) : undefined;
   const extra = toppings.find((t) => t.price > 0);
-  const base = example ? fromPrice(example, site) : 0;
+  const base = example && exampleSize ? priceIn(example, exampleSize) : 0;
   const total = (withExtras: boolean) =>
     cut(base, percent) + (extra ? (withExtras ? cut(extra.price, percent) : extra.price) : 0);
 
   const missing = !validPercent
     ? `Pon un porcentaje entre ${PERCENT.min} y ${PERCENT.max}.`
-    : chosen.length === 0
+    : some && d.sizeIds.length === 0
+      ? "Marca al menos una medida del vaso."
+      : chosen.length === 0
       ? "Marca al menos un producto."
+      : !chosen.some(fits)
+        ? "Ninguno de esos productos se vende en esa medida."
       : !d.name.trim()
         ? "Ponle un nombre."
         : null;
 
   /** Lo que hay que saber de un producto que ya tiene otra rebaja. */
   function noteFor(p: Product) {
-    const other = discountFor(p.id, others);
-    if (other) {
-      const wins = d.active && discountFor(p.id, [...others, { ...d, id: "este", productIds: [p.id] }]);
+    const mine = cutSizes(p);
+    if (mine.length === 0) return "No se vende en esa medida";
+    // Sólo chocan si los dos rebajan el mismo vaso.
+    const size = mine.find((s) => discountFor(p.id, s.id, others));
+    const other = size ? discountFor(p.id, size.id, others) : null;
+    if (size && other) {
+      const este = { ...d, id: "este", productIds: [p.id], sizeIds: some ? d.sizeIds : [] };
+      const wins = d.active && discountFor(p.id, size.id, [...others, este]);
       return wins && wins.id !== "este"
         ? `Se queda con ${percentLabel(other)} de «${other.name}»`
         : `Hoy tiene ${percentLabel(other)} de «${other.name}»`;
@@ -415,7 +445,12 @@ function Editor({
       onSubmit={(e) => {
         e.preventDefault();
         // Sólo los que siguen en el menú: los borrados no vuelven.
-        if (!missing) onSave({ ...d, name: d.name.trim(), productIds: chosen.map((p) => p.id) });
+        if (!missing) onSave({
+            ...d,
+            name: d.name.trim(),
+            productIds: chosen.map((p) => p.id),
+            sizeIds: some ? d.sizeIds : [],
+          });
       }}
     >
       <PanelHead title={initial.id ? "Editar descuento" : "Nuevo descuento"}>
@@ -458,6 +493,50 @@ function Editor({
             </div>
           </Block>
 
+          <Block title="¿En qué medidas del vaso?">
+            <div role="radiogroup" aria-label="¿En qué medidas del vaso?" className="flex flex-wrap gap-2">
+              {[false, true].map((v) => (
+                <button
+                  key={String(v)}
+                  type="button"
+                  role="radio"
+                  aria-checked={some === v}
+                  onClick={() => setSome(v)}
+                  className={`min-h-12 rounded-2xl border-[1.5px] px-4 text-lg font-semibold transition-[transform,background-color] duration-100 active:scale-[0.98] ${
+                    some === v ? "border-ink bg-ink text-paper" : "border-ink/25 bg-white hover:border-ink"
+                  }`}
+                >
+                  {v ? "Sólo en algunas" : "En todas"}
+                </button>
+              ))}
+            </div>
+            {some ? (
+              <div className="view-in mt-3 flex flex-wrap gap-2">
+                {sizes.map((s) => {
+                  const on = d.sizeIds.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() =>
+                        set({
+                          sizeIds: on ? d.sizeIds.filter((x) => x !== s.id) : [...d.sizeIds, s.id],
+                        })
+                      }
+                      className={`min-h-14 min-w-24 rounded-2xl border-[1.5px] px-4 py-1.5 text-left leading-tight transition-[transform,background-color] duration-100 active:scale-95 ${
+                        on ? "border-ink bg-mango text-ink" : "border-ink/25 bg-white hover:border-ink"
+                      }`}
+                    >
+                      <span className="block text-lg font-semibold">{s.volume}</span>
+                      <span className="block text-[0.92rem]">{s.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </Block>
+
           <Block title="¿Qué rebaja?">
             <div role="radiogroup" aria-label="¿Qué rebaja?" className="grid gap-2 sm:grid-cols-2">
               {[false, true].map((withExtras) => (
@@ -483,7 +562,7 @@ function Editor({
                   </span>
                   {example && extra ? (
                     <span className="mt-3 block border-t-[1.5px] border-current/20 pt-3 text-[0.9rem] leading-snug">
-                      {example.name} con {extra.name.trim().toLowerCase()}: <s>{money(base + extra.price)}</s>{" "}
+                      {example.name} {exampleSize?.volume} con {extra.name.trim().toLowerCase()}: <s>{money(base + extra.price)}</s>{" "}
                       <b className="whitespace-nowrap">{money(total(withExtras))}</b>
                     </span>
                   ) : null}
@@ -535,7 +614,8 @@ function Editor({
               <ul className="mt-3 grid max-h-[30rem] gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-2">
                 {shown.map((p) => {
                   const on = d.productIds.includes(p.id);
-                  const price = fromPrice(p, site);
+                  const size = cutSizes(p)[0] ?? sizesFor(p, site)[0];
+                  const price = priceIn(p, size);
                   const note = on ? noteFor(p) : null;
                   return (
                     <li key={p.id}>
@@ -554,7 +634,8 @@ function Editor({
                         <span className="min-w-0 flex-1 leading-tight">
                           <span className="block font-medium first-letter:uppercase">{p.name}</span>
                           <span className="mt-0.5 block text-[0.88rem] text-ink/70">
-                            {on && percent ? (
+                            {size.volume}:{" "}
+                            {on && percent && fits(p) ? (
                               <>
                                 <s>{money(price)}</s> <b className="text-ink">{money(cut(price, percent))}</b>
                               </>
@@ -626,10 +707,22 @@ function Editor({
               <div className="min-w-0 lg:mt-3">
                 <DiscountTag discount={{ name: d.name.trim(), percent }} named={Boolean(d.name.trim())} />
                 <p className="u-display mt-3 text-[1.5rem] first-letter:uppercase">{example.name}</p>
-                <p className="mt-2 flex flex-wrap items-baseline gap-x-2">
-                  <span className="u-price text-xl">{money(cut(base, percent))}</span>
-                  <s className="text-ink/60">{money(base)}</s>
-                </p>
+                {/* Todas las medidas, también las que no bajan: así se ve en cuál aplica. */}
+                <ul className="mt-2 grid gap-1">
+                  {sizesFor(example, site).map((s) => {
+                    const list = priceIn(example, s);
+                    const on = cutSizes(example).some((x) => x.id === s.id);
+                    return (
+                      <li key={s.id} className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="w-12 shrink-0 text-ink/75">{s.volume}</span>
+                        <span className={on ? "u-price text-lg" : ""}>
+                          {money(on ? cut(list, percent) : list)}
+                        </span>
+                        {on && percent ? <s className="text-ink/60">{money(list)}</s> : null}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             </div>
           ) : (
@@ -643,7 +736,9 @@ function Editor({
           <p aria-live="polite" className={`min-w-0 flex-1 basis-44 font-medium ${error ? "text-mango-deep" : "text-ink/75"}`}>
             {error ??
               missing ??
-              `${percentLabel(d)} en ${plural(chosen.length)}${d.withExtras ? ", con sus adicionales" : ""}.`}
+              `${percentLabel(d)} en ${plural(chosen.length)}, ${
+                some ? `sólo en ${sizeNames(sizes.filter((s) => d.sizeIds.includes(s.id)))}` : "en todas las medidas"
+              }${d.withExtras ? ", con sus adicionales" : ""}.`}
           </p>
           <Switch
             on={d.active}

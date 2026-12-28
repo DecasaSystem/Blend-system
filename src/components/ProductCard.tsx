@@ -4,7 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import VesselArt from "./VesselArt";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
-import { defaultOptions, firstSizeId, money, saleFrom, salePrice, sizesFor } from "@/lib/cart";
+import {
+  defaultOptions,
+  firstSizeId,
+  money,
+  productDiscount,
+  saleFrom,
+  salePrice,
+  sizesFor,
+} from "@/lib/cart";
 import DiscountTag from "./DiscountTag";
 import type { Product } from "@/lib/content";
 import { flyToCart } from "@/lib/fly";
@@ -28,6 +36,13 @@ export default function ProductCard({
   const site = useSite();
   const { builderBases } = site;
   const sale = saleFrom(p, site);
+  const promo = productDiscount(p, site);
+  // Rebajada sólo en algunos tamaños: se dice en cuál y cuánto queda, y si no
+  // es el que se agrega de un toque, el «+» abre la ficha en ese tamaño.
+  const only = promo?.partial ? promo.sizes[0] : undefined;
+  const onlySale = only ? salePrice(p, only.id, site) : null;
+  const choose = Boolean(only) && !promo!.sizes.some((s) => s.id === firstSizeId(p, site));
+  const open = () => openSheet(p, { size: only?.id });
   return (
     <article
       // `@container`: el botón «Editar» decide si se muestra según el
@@ -37,7 +52,9 @@ export default function ProductCard({
       {/* Altura fija aunque no haya etiqueta: si no, la foto de esa
           tarjeta sube y la fila queda desalineada. */}
       <div className="flex min-h-7 flex-wrap items-start justify-between gap-x-2 gap-y-1">
-        {sale.discount && !p.soldOut ? <DiscountTag discount={sale.discount} /> : null}
+        {promo && !p.soldOut ? (
+          <DiscountTag discount={promo.discount} only={promo.partial ? promo.sizes : undefined} />
+        ) : null}
         {p.soldOut ? (
           <span className="sticker" style={{ background: "#EFE4FF" }}>
             Agotado
@@ -54,7 +71,7 @@ export default function ProductCard({
 
       <button
         type="button"
-        onClick={() => openSheet(p)}
+        onClick={open}
         disabled={p.soldOut}
         className="relative mx-auto my-1 w-[72%] max-w-[170px] transition-transform duration-200 ease-[var(--ease-pop)] group-hover:-rotate-3 group-hover:scale-[1.07] disabled:cursor-not-allowed"
         style={{ filter: "drop-shadow(3px 5px 0 rgba(27,11,46,0.09))" }}
@@ -76,7 +93,7 @@ export default function ProductCard({
       {/* En móvil no hay botón "Editar": el nombre y la ilustración abren la hoja. */}
       <button
         type="button"
-        onClick={() => openSheet(p)}
+        onClick={open}
         disabled={p.soldOut}
         className="text-left disabled:cursor-not-allowed"
       >
@@ -99,6 +116,13 @@ export default function ProductCard({
           />
         ))}
       </div>
+
+      {only && onlySale && !p.soldOut ? (
+        <p className="mt-3 w-fit rounded-lg bg-mango/15 px-2 py-1 text-[0.85rem] leading-snug">
+          {only.volume} a <b>{money(onlySale.price)}</b>{" "}
+          <s className="whitespace-nowrap text-ink/60">{money(onlySale.list)}</s>
+        </p>
+      ) : null}
 
       <div className="mt-auto flex flex-wrap items-center justify-between gap-1.5 pt-4 @[14rem]:gap-2 sm:pt-5">
         {/* El menú anuncia el vaso más barato; el resto se ve al elegir.
@@ -124,7 +148,7 @@ export default function ProductCard({
               nombre y la ilustración ya abren la hoja. */}
           <button
             type="button"
-            onClick={() => openSheet(p)}
+            onClick={open}
             disabled={p.soldOut}
             className="hidden min-h-11 items-center rounded-full border-[1.5px] border-ink/20 px-3.5 text-[0.88rem] font-medium text-ink/70 transition-colors duration-150 hover:border-ink hover:text-ink disabled:opacity-40 @[16rem]:inline-flex"
           >
@@ -134,6 +158,7 @@ export default function ProductCard({
             type="button"
             disabled={p.soldOut}
             onClick={(e) => {
+              if (choose) return open();
               flyToCart(e.currentTarget, p.color);
               setAdded(true);
               clearTimeout(timer.current);
@@ -149,7 +174,7 @@ export default function ProductCard({
             className={`grid h-10 w-10 place-items-center rounded-full border-[1.5px] border-ink text-white transition-[transform,background-color] duration-150 active:scale-90 ${
               added ? "bg-matcha-deep" : "bg-mango hover:bg-mango-deep"
             } disabled:bg-ink/20 disabled:text-ink/40 @[14rem]:h-11 @[14rem]:w-11`}
-            aria-label={`Agregar ${p.name} al pedido`}
+            aria-label={choose ? `Elegir el tamaño de ${p.name}` : `Agregar ${p.name} al pedido`}
           >
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
               <path

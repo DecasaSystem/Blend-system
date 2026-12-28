@@ -48,8 +48,9 @@ export function proxy(request: NextRequest) {
   if (pathname === "/equipo" || pathname.startsWith("/equipo/")) {
     if (!hasTeam) {
       const url = new URL("/equipo/login", request.url);
-      // Sólo si iba a algún sitio concreto; a /equipo se vuelve solo.
-      if (pathname !== "/equipo") url.searchParams.set("next", pathname + search);
+      // Sólo si iba a algún sitio concreto (también una parte: `?ver=quiosco`);
+      // a /equipo se vuelve solo.
+      if (pathname !== "/equipo" || search) url.searchParams.set("next", pathname + search);
       return NextResponse.redirect(url);
     }
     return NextResponse.next();

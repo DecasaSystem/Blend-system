@@ -25,9 +25,7 @@ import {
   builderSizes,
   fromPrice,
   money,
-  offerListPrice,
   sizePrice,
-  type PriceCtx,
 } from "@/lib/cart";
 import {
   BUILDER_MAX_LIMIT,
@@ -43,24 +41,14 @@ import {
 import { resetSiteContent, saveSiteContent } from "@/actions/content";
 import { useSite } from "@/components/SiteProvider";
 import type { BuilderItem, SectionKey, Vessel } from "@/lib/content";
-import { ART_SCALE, artScaleOf, KIOSK_FLAT, PHOTO_SCALE, photoScaleOf, type Product } from "@/lib/content";
+import { ART_SCALE, artScaleOf, PHOTO_SCALE, photoScaleOf, type Product } from "@/lib/content";
 import VesselArt from "@/components/VesselArt";
 import PanelHead from "../PanelHead";
+import DailyEditor from "./DailyEditor";
+import ContentHome, { Photo } from "./ContentHome";
+import { isSampleSlide, partFrom, PARTS, type PartId } from "./parts";
+import { normalize } from "@/lib/search";
 import { mediaUrl } from "@/lib/media";
-
-const TABS = [
-  { id: "carrusel", label: "Carrusel", what: "Las pantallas grandes de la portada" },
-  { id: "dia", label: "Del día", what: "Las tres ofertas de hoy" },
-  { id: "menu", label: "Menú", what: "Productos, fotos y precios" },
-  { id: "constructor", label: "Arma tu blend", what: "Bases e ingredientes" },
-  { id: "quiosco", label: "Quiosco", what: "La tablet del mostrador" },
-  { id: "precios", label: "Precios y adicionales", what: "Toppings, tamaños y domicilio" },
-  { id: "textos", label: "Textos", what: "Títulos, sellos y preguntas" },
-  { id: "tiendas", label: "Tiendas", what: "Sedes, horarios y mapa" },
-  { id: "marca", label: "Marca", what: "Logo, contacto y cinta" },
-] as const;
-
-type TabId = (typeof TABS)[number]["id"];
 
 const VESSELS: { value: Vessel; label: string }[] = [
   { value: "cup", label: "Vaso para llevar" },
@@ -79,8 +67,16 @@ const SECTION_LABEL: Record<SectionKey, string> = {
 };
 
 export default function ContentEditor({
+  part,
+  active,
+  onPart,
   onDirty,
 }: {
+  /** La parte que pide la dirección; sin ninguna, el dibujo de la tienda. */
+  part: string | null;
+  /** Si «Contenido» es lo que se está viendo. Oculto, se queda como estaba. */
+  active: boolean;
+  onPart: (part: PartId | null) => void;
   /** Avisa si hay cambios sin publicar, para marcarlo en la navegación. */
   onDirty?: (dirty: boolean) => void;
 }) {
@@ -91,7 +87,9 @@ export default function ContentEditor({
   // Borrador local: nada se publica hasta pulsar Publicar.
   const [draft, setDraft] = useState<SiteContent>(published);
   const [saved, setSaved] = useState<SiteContent>(published);
-  const [tab, setTab] = useState<TabId>("carrusel");
+  const [tab, setTab] = useState(partFrom(part));
+  if (active && partFrom(part) !== tab) setTab(partFrom(part));
+  const info = PARTS.find((p) => p.id === tab);
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -100,7 +98,12 @@ export default function ContentEditor({
   // actualiza la referencia de lo publicado si no hay nada sin guardar.
   useEffect(() => {
     setSaved(published);
-    setDraft((d) => (JSON.stringify(d) === JSON.stringify(saved) ? published : d));
+    setDraft((d) =>
+      JSON.stringify(d) === JSON.stringify(saved)
+        ? published
+        : // Con algo a medias se conserva; lo que se edita en otro apartado, no.
+          { ...d, kiosk: published.kiosk, discounts: published.discounts },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [published]);
 
@@ -116,6 +119,22 @@ export default function ContentEditor({
   // Ofertas del día que no bajan el precio, con lo que hay escrito ahora.
   const bad = useMemo(() => badOffers(draft), [draft]);
 
+  // Para encontrar una bebida entre sesenta.
+  const [query, setQuery] = useState("");
+  const [cat, setCat] = useState("todo");
+  const [fresh, setFresh] = useState<string | null>(null);
+  const matches = (p: Product) =>
+    (cat === "todo" || (cat === "agotado" ? Boolean(p.soldOut) : p.category === cat)) &&
+    normalize(p.name).includes(normalize(query.trim()));
+
+  /** Abre «Categorías y precios» en la que toca. */
+  const openCategory = (id: string) => {
+    const row = document.getElementById(`categoria-${id}`);
+    row?.closest("details")?.setAttribute("open", "");
+    row?.scrollIntoView({ block: "center", behavior: "instant" });
+    row?.querySelector<HTMLInputElement>("input[inputmode]")?.focus({ preventScroll: true });
+  };
+
   // Aviso del navegador si se cierra la pestaña con cambios sin guardar.
   useEffect(() => {
     if (!dirty) return;
@@ -127,27 +146,10 @@ export default function ContentEditor({
   const set = <K extends keyof SiteContent>(key: K, value: SiteContent[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
 
-  /**
-   * Crear una categoría en «Menú» la mete sola a las cajas del quiosco que
-   * tienen sub-categorías (Batidos, Combos): así aparece al instante en la
-   * pestaña «Quiosco» con su selector, sin hacer nada más. Si no la quieres
-   * ahí, la quitas de «Sub-categorías que muestra» en esa caja.
-   */
-  const addCategory = () => {
-    const cat = blankCategory();
-    setDraft((d) => ({
-      ...d,
-      categories: [...d.categories, cat],
-      kiosk: {
-        ...d.kiosk,
-        categories: d.kiosk.categories.map((box) =>
-          box.categoryIds.length === 0 || box.categoryIds.includes(cat.id)
-            ? box
-            : { ...box, categoryIds: [...box.categoryIds, cat.id] },
-        ),
-      },
-    }));
-  };
+  // El servidor la mete sola en los botones del quiosco que muestran todo el
+  // menú (ver `withNewCategories`).
+  const addCategory = () =>
+    setDraft((d) => ({ ...d, categories: [...d.categories, blankCategory()] }));
 
   /*
    * «Arma tu blend». Los números se guardan tal cual se escriben: si al teclear
@@ -225,31 +227,53 @@ export default function ContentEditor({
 
   return (
     <div className="view-in pb-40 sm:pb-28">
-      <PanelHead title="Contenido">
-        Elige qué parte de la tienda quieres cambiar, edítala y toca «Publicar» abajo. Hasta ese
-        momento los clientes no ven nada.
-      </PanelHead>
+      {tab === null ? (
+        <>
+          <PanelHead title="Contenido">
+            Aquí se cambia lo que ven los clientes en la tienda. Edita lo que quieras y toca
+            «Publicar» abajo: hasta ese momento nadie nota nada.
+          </PanelHead>
+          <ContentHome draft={draft} badOffers={bad.length} onOpen={onPart} />
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => onPart(null)}
+            className="-mt-2 mb-1 flex min-h-11 items-center gap-2 font-medium text-ink/75 hover:text-ink"
+          >
+            <svg width="9" height="14" viewBox="0 0 9 14" aria-hidden="true">
+              <path d="M7.500 1.500 2 7l5.500 5.500" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Todas las partes
+          </button>
+          <PanelHead
+            title={info!.label}
+            action={
+              <a href={info!.href} target="_blank" rel="noopener" className="btn btn-sm btn-paper">
+                Verlo en la tienda
+              </a>
+            }
+          >
+            {info!.what} <span className="whitespace-nowrap">Se ve en: {info!.where.toLowerCase()}.</span>
+          </PanelHead>
+        </>
+      )}
 
-      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-7">
-      {/* Las partes de la tienda. En PC van en columna, con lo que hay en cada
-          una; en móvil en riel, y a partir de sm envuelven en varias líneas
-          para que no quede ninguna fuera de la pantalla. */}
-      <div className="rail -mx-4 min-w-0 scroll-px-4 px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 lg:sticky lg:top-6 lg:grid lg:gap-1 lg:pb-0">
-        {TABS.map((t) => (
+      {tab === null ? null : (
+      <div className="mt-6 grid items-start gap-5 lg:grid-cols-[11.5rem_minmax(0,1fr)] xl:gap-7">
+      {/* En PC, las otras partes a un lado para saltar entre ellas. En el
+          teléfono se vuelve al dibujo con «Todas las partes». */}
+      <nav aria-label="Partes de la tienda" className="hidden gap-1 lg:sticky lg:top-6 lg:grid">
+        {PARTS.map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => {
-              setTab(t.id);
-              // En PC la lista queda a la vista: la parte nueva se lee desde arriba.
-              window.scrollTo({ top: 0, behavior: "instant" });
-            }}
+            onClick={() => onPart(t.id)}
             aria-label={t.label}
             aria-pressed={tab === t.id}
-            className={`team-tab min-h-11 whitespace-nowrap rounded-full border-[1.5px] px-4 text-[0.95rem] font-medium lg:rounded-xl lg:px-3.5 lg:py-2 lg:text-left ${
-              tab === t.id
-                ? "border-ink bg-ink text-paper"
-                : "border-ink/20 bg-white text-ink/75 lg:border-transparent lg:bg-transparent lg:hover:bg-white"
+            className={`team-tab min-h-11 rounded-xl px-3.5 py-2 text-left font-medium leading-tight ${
+              tab === t.id ? "bg-ink text-paper" : "text-ink/75 hover:bg-white"
             }`}
           >
             {t.label}
@@ -259,24 +283,36 @@ export default function ContentEditor({
                 <span className="sr-only"> por revisar</span>
               </span>
             ) : null}
-            <span className="hidden text-[0.82rem] font-normal leading-tight opacity-80 lg:block lg:whitespace-normal">{t.what}</span>
           </button>
         ))}
-      </div>
+      </nav>
 
       <div key={tab} className="view-in grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
         {tab === "carrusel" ? (
           <>
             <Note>
-              Cada slide es una pantalla del carrusel. Tiene dos imágenes: la <b>foto principal</b>,
-              que va grande al lado del texto y reemplaza al vaso dibujado, y el <b>fondo</b>, que
-              va detrás de todo y admite video. Si dejas una vacía, se dibuja la ilustración.
+              Toca una pantalla para cambiarla. Cada una lleva una <b>foto principal</b>, grande al
+              lado del texto, y un <b>fondo</b> detrás de todo, que puede ser un video. Sin foto se
+              ve un vaso dibujado.
             </Note>
             {draft.slides.map((s, i) => (
               <Panel
                 key={s.id}
                 title={`${s.title} ${s.accent}`}
-                meta={s.kicker}
+                meta={`Pantalla ${i + 1}. ${isSampleSlide(s) ? "Tiene el texto de ejemplo: cámbialo o elimínala." : s.kicker}`}
+                warn={isSampleSlide(s)}
+                removeLabel="Eliminar esta pantalla"
+                thumb={
+                  <span
+                    className="grid h-12 w-12 place-items-center overflow-hidden rounded-2xl border-[1.5px] border-ink/20"
+                    style={{ background: s.tone }}
+                  >
+                    {s.art ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={mediaUrl(s.art, { width: 120 })} alt="" className="h-full w-full object-contain" />
+                    ) : null}
+                  </span>
+                }
                 onRemove={
                   draft.slides.length > 1
                     ? () =>
@@ -297,7 +333,7 @@ export default function ContentEditor({
                     <>
                       <Row>
                         <Text
-                          label="Antetítulo"
+                          label="Texto pequeño de arriba"
                           value={s.kicker}
                           onChange={(v) => upd({ kicker: v })}
                         />
@@ -396,7 +432,7 @@ export default function ContentEditor({
               </Panel>
             ))}
             <AddButton
-              label="Añadir slide"
+              label="Añadir pantalla"
               onClick={() =>
                 set("slides", [
                   ...draft.slides,
@@ -419,94 +455,24 @@ export default function ContentEditor({
         {tab === "dia" ? (
           <>
             <Note>
-              Elige las tres bebidas del día, su precio rebajado y cuántas quedan. Cuando llegue a
-              cero, la tienda las muestra agotadas.
+              Elige las tres bebidas de hoy y a cuánto dejas cada medida del vaso. Cuando pongas que
+              quedan 0, salen agotadas.
             </Note>
-            {[0, 1, 2].map((slot) => {
-              const id = draft.dailyIds[slot] ?? "";
-              const offer = draft.dailyOffer[id] ?? { price: 0, left: 0, why: "" };
-              const setOffer = (patch: Partial<typeof offer>) =>
-                set("dailyOffer", { ...draft.dailyOffer, [id]: { ...offer, ...patch } });
-              const product = draft.products.find((p) => p.id === id);
-              const wrong = bad.find((b) => b.id === id);
-              return (
-                <Panel
-                  key={slot}
-                  title={product ? product.name : `Puesto ${slot + 1}`}
-                  meta={product ? `${money(offer.price)} · quedan ${offer.left}` : "Sin asignar"}
-                  defaultOpen
-                >
-                  <Select
-                    label="Bebida"
-                    value={id}
-                    onChange={(v) => {
-                      const ids = [...draft.dailyIds];
-                      ids[slot] = v;
-                      set("dailyIds", ids);
-                      if (!draft.dailyOffer[v]) {
-                        const p = draft.products.find((x) => x.id === v);
-                        set("dailyOffer", {
-                          ...draft.dailyOffer,
-                          [v]: {
-                            // 15 % menos de lo que cuesta hoy. `p.price` es de antes de los
-                            // precios por tamaño: con él salían ofertas más caras.
-                            price: p ? Math.round((offerListPrice(p, draft) * 0.85) / 100) * 100 : 0,
-                            left: 20,
-                            why: "",
-                          },
-                        });
-                      }
-                    }}
-                    options={[
-                      { value: "", label: "— Sin asignar —" },
-                      ...draft.products.map((p) => ({ value: p.id, label: p.name })),
-                    ]}
-                  />
-                  {product ? (
-                    <>
-                      <Row>
-                        <Money
-                          label="Precio del día"
-                          value={offer.price}
-                          onChange={(v) => setOffer({ price: v })}
-                          suffix={`normal ${money(offerListPrice(product, draft))}`}
-                        />
-                        <Num
-                          label="Unidades que quedan"
-                          value={offer.left}
-                          onChange={(v) => setOffer({ left: v })}
-                        />
-                      </Row>
-                      {wrong ? (
-                        <p role="status" className="rounded-2xl border-[1.5px] border-mango-deep bg-mango/10 px-4 py-3 text-mango-deep">
-                          {wrong.over > 0
-                            ? `Esta oferta cuesta ${money(wrong.over)} más que el precio normal. `
-                            : "Esta oferta cuesta lo mismo que el precio normal. "}
-                          Ponle menos de {money(wrong.normal)}.
-                        </p>
-                      ) : null}
-                      <Text
-                        label="Por qué está de oferta"
-                        value={offer.why}
-                        onChange={(v) => setOffer({ why: v })}
-                        placeholder="Llegó fruta esta mañana"
-                      />
-                    </>
-                  ) : null}
-                </Panel>
-              );
-            })}
+            <DailyEditor draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
           </>
         ) : null}
 
         {tab === "menu" ? (
           <>
             <Note>
-              Todo lo que ve el cliente en el menú. Si subes una foto, reemplaza a la ilustración
-              dibujada. Los toppings y los tamaños están en «Precios y adicionales».
+              Toca una bebida para cambiarla. Si se acabó, márcala agotada ahí mismo. El precio lo
+              pone la categoría: cámbialo una vez y cambia en todas las suyas.
             </Note>
 
-            <Panel title="Categorías" meta={`${draft.categories.length} en el menú`}>
+            <Panel
+              title="Categorías y precios"
+              meta="Cambia un precio en todas las bebidas de una categoría, o crea una nueva"
+            >
               {draft.categories.map((c, i) => {
                 const used = draft.products.filter((p) => p.category === c.id).length;
                 const upd = (patch: Partial<typeof c>) =>
@@ -517,6 +483,7 @@ export default function ContentEditor({
                 return (
                   <div
                     key={c.id}
+                    id={`categoria-${c.id}`}
                     className="grid gap-3 border-t-[1.5px] border-ink/10 pt-3 first:border-0 first:pt-0"
                   >
                     <Row>
@@ -580,16 +547,62 @@ export default function ContentEditor({
               <AddButton label="Añadir categoría" onClick={addCategory} />
             </Panel>
 
-            {draft.categories.map((c) => (
-              <div key={c.id} className="mt-2">
-                <p className="u-mono mb-2 text-ink/60">
-                  {c.name} · {draft.products.filter((p) => p.category === c.id).length}
-                </p>
-                <div className="grid gap-2">
-                  {draft.products
-                    .map((p, index) => ({ p, index }))
-                    .filter(({ p }) => p.category === c.id)
-                    .map(({ p, index }) => {
+            <div className="mt-3 flex flex-wrap gap-2">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar una bebida"
+                aria-label="Buscar una bebida"
+                className="input min-w-0 flex-1 basis-52 rounded-2xl"
+              />
+              <select
+                value={cat}
+                onChange={(e) => setCat(e.target.value)}
+                aria-label="Ver sólo una categoría"
+                className="input min-w-0 flex-1 basis-44 rounded-2xl"
+              >
+                <option value="todo">Todas las categorías</option>
+                <option value="agotado">Sólo lo agotado</option>
+                {draft.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {draft.categories.map((c) => {
+              const all = draft.products
+                .map((p, index) => ({ p, index }))
+                .filter(({ p }) => p.category === c.id);
+              const shown = all.filter(({ p }) => matches(p));
+              // Buscando, sólo las categorías con algo; sin buscar, también las vacías.
+              if (shown.length === 0 && (query.trim() || cat !== "todo") && cat !== c.id) return null;
+              const prices = draft.sizes
+                .filter((t) => typeof c.prices?.[t.id] === "number")
+                .map((t) => `${t.label} ${money(c.prices![t.id])}`);
+              return (
+                <section key={c.id} className="mt-4">
+                  <div className="mb-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                    <div className="min-w-0">
+                      <h2 className="text-[1.2rem] font-semibold leading-tight first-letter:uppercase">
+                        {c.name}
+                      </h2>
+                      <p className="mt-0.5 text-[0.95rem] text-ink/70">
+                        {prices.length > 0 ? prices.join(", ") : "Cada bebida tiene su propio precio"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openCategory(c.id)}
+                      className="min-h-11 font-medium text-ink/75 underline underline-offset-4 hover:text-ink"
+                    >
+                      {prices.length > 0 ? "Cambiar el precio de todas" : "Editar la categoría"}
+                    </button>
+                  </div>
+                  <div className="grid gap-2">
+                    {shown.map(({ p, index }) => {
                       const upd = (patch: Partial<typeof p>) =>
                         set(
                           "products",
@@ -599,8 +612,19 @@ export default function ContentEditor({
                         <Panel
                           key={p.id}
                           title={p.name}
-                          meta={`desde ${money(fromPrice(p, draft))}${p.soldOut ? " · agotado" : ""}`}
+                          meta={`desde ${money(fromPrice(p, draft))}`}
+                          thumb={<Photo p={p} className="h-12 w-12" />}
+                          defaultOpen={fresh === p.id}
+                          aside={
+                            <SoldOut
+                              name={p.name}
+                              value={Boolean(p.soldOut)}
+                              onChange={(v) => upd({ soldOut: v || undefined })}
+                            />
+                          }
+                          removeLabel="Eliminar esta bebida"
                           onRemove={() => {
+                            if (!confirm(`¿Eliminar «${p.name}» del menú? Si sólo se acabó por hoy, márcala agotada.`)) return;
                             set(
                               "products",
                               draft.products.filter((_, j) => j !== index),
@@ -612,20 +636,27 @@ export default function ContentEditor({
                           }}
                         >
                           <Text label="Nombre" value={p.name} onChange={(v) => upd({ name: v })} />
-
                           <ProductPrices
                             product={p}
                             category={c}
                             site={draft}
                             onChange={upd}
+                            onEditCategory={() => openCategory(c.id)}
                           />
-
                           <Area
                             label="Descripción"
                             value={p.tagline}
                             rows={2}
                             onChange={(v) => upd({ tagline: v })}
                           />
+                          <Media
+                            label="Foto del producto"
+                            value={p.media}
+                            onChange={(v) => upd({ media: v })}
+                          />
+                          {p.media ? (
+                            <PhotoSizer product={p} onChange={(v) => upd({ mediaScale: v })} />
+                          ) : null}
                           <Row>
                             <Select
                               label="Categoría"
@@ -636,63 +667,63 @@ export default function ContentEditor({
                                 label: x.name,
                               }))}
                             />
-                            <Select
-                              label="Recipiente"
-                              value={p.vessel}
-                              onChange={(v) => upd({ vessel: v as Vessel })}
-                              options={VESSELS}
-                            />
-                          </Row>
-                          <Row>
-                            <Color
-                              label="Color de la bebida"
-                              value={p.color}
-                              onChange={(v) => upd({ color: v })}
-                            />
                             <Text
-                              label="Etiqueta"
+                              label="Etiqueta (opcional)"
                               value={p.badge ?? ""}
                               onChange={(v) => upd({ badge: v || undefined })}
                               hint="Más pedido, Nuevo, De temporada…"
                             />
                           </Row>
-                          <Toggle
-                            label="Agotado"
-                            value={Boolean(p.soldOut)}
-                            onChange={(v) => upd({ soldOut: v || undefined })}
-                            hint="No se puede pedir mientras esté marcado"
-                          />
-                          <StringList
-                            label="Ingredientes que se ven en la ficha"
-                            values={p.ingredients.map((x) => x.name)}
-                            addLabel="Añadir ingrediente"
-                            onChange={(names) =>
-                              upd({
-                                ingredients: names.map((name, k) => ({
-                                  name,
-                                  color: p.ingredients[k]?.color ?? p.color,
-                                })),
-                              })
-                            }
-                          />
-                          <Media
-                            label="Foto del producto"
-                            value={p.media}
-                            onChange={(v) => upd({ media: v })}
-                          />
-                          {p.media ? (
-                            <PhotoSizer product={p} onChange={(v) => upd({ mediaScale: v })} />
-                          ) : null}
+                          <More label="Ingredientes, color y dibujo">
+                            <StringList
+                              label="Ingredientes que se ven en la ficha"
+                              values={p.ingredients.map((x) => x.name)}
+                              addLabel="Añadir ingrediente"
+                              onChange={(names) =>
+                                upd({
+                                  ingredients: names.map((name, k) => ({
+                                    name,
+                                    color: p.ingredients[k]?.color ?? p.color,
+                                  })),
+                                })
+                              }
+                            />
+                            <Row>
+                              <Color
+                                label="Color de la bebida"
+                                value={p.color}
+                                onChange={(v) => upd({ color: v })}
+                              />
+                              <Select
+                                label="Vaso dibujado, si no hay foto"
+                                value={p.vessel}
+                                onChange={(v) => upd({ vessel: v as Vessel })}
+                                options={VESSELS}
+                              />
+                            </Row>
+                          </More>
                         </Panel>
                       );
                     })}
-                </div>
-                <AddButton
-                  label={`Añadir en ${c.name}`}
-                  onClick={() => set("products", [...draft.products, blankProduct(c.id)])}
-                />
-              </div>
-            ))}
+                  </div>
+                  {query.trim() || cat === "agotado" ? null : (
+                    <AddButton
+                      label={`Añadir en ${c.name}`}
+                      onClick={() => {
+                        const p = blankProduct(c.id);
+                        setFresh(p.id);
+                        set("products", [...draft.products, p]);
+                      }}
+                    />
+                  )}
+                </section>
+              );
+            })}
+            {(query.trim() || cat === "agotado") && !draft.products.some(matches) ? (
+              <p className="rounded-2xl border-[1.5px] border-dashed border-ink/25 px-4 py-8 text-center text-ink/70">
+                {query.trim() ? `Nada con «${query.trim()}».` : "No hay nada agotado."}
+              </p>
+            ) : null}
           </>
         ) : null}
 
@@ -738,8 +769,8 @@ export default function ContentEditor({
                 onChange={(v) => setRules({ toppings: v })}
                 hint={
                   draft.toppings.length > 0
-                    ? `Los ${draft.toppings.length} de «Precios y adicionales», con su precio`
-                    : "No hay adicionales creados en «Precios y adicionales»"
+                    ? `Los ${draft.toppings.length} de «Adicionales y domicilio», con su precio`
+                    : "No hay adicionales creados en «Adicionales y domicilio»"
                 }
               />
 
@@ -889,100 +920,10 @@ export default function ContentEditor({
           </>
         ) : null}
 
-        {tab === "quiosco" ? (
-          <>
-            <Note>
-              Lo que ve la pantalla del mostrador. Todo sale del catálogo de «Menú»: en cada caja
-              eliges qué productos aparecen, con su precio, su foto y sus ingredientes. Nada se
-              crea dos veces.
-            </Note>
-
-            <Panel title="Pantalla de espera" meta={draft.kiosk.enabled ? "Encendida" : "Apagada"} defaultOpen>
-              {/* No confundir con activar el quiosco: eso es ponerle clave en
-                  «Cuentas». Esto sólo decide si la tablet enseña la pantalla
-                  o un aviso de «no disponible». Antes se llamaba «Quiosco
-                  activo» y la gente lo encendía aquí y no entendía por qué la
-                  tablet seguía pidiendo clave. */}
-              <Toggle
-                label="Pantalla encendida"
-                value={draft.kiosk.enabled}
-                onChange={(v) => set("kiosk", { ...draft.kiosk, enabled: v })}
-                hint="Apagada, la tablet dice que no está disponible. La clave para conectar una tablet se pone aparte, en Cuentas → Autopedido del mostrador."
-              />
-              <Toggle
-                label="Ofrecer «Pagar ahora» en la tablet"
-                value={draft.kiosk.payOnline}
-                onChange={(v) => set("kiosk", { ...draft.kiosk, payOnline: v })}
-                hint="El cliente puede pagar con Nequi, tarjeta o PSE escaneando un QR con su celular (o en la propia pantalla), además de pagar en caja. Sólo funciona con la pasarela configurada."
-              />
-              <Media
-                label="Video de espera (se repite solo)"
-                value={draft.kiosk.idleVideo}
-                onChange={(v) => set("kiosk", { ...draft.kiosk, idleVideo: v ?? undefined })}
-                allowVideo
-              />
-              <Row>
-                <Text
-                  label="Título"
-                  value={draft.kiosk.idleTitle}
-                  onChange={(v) => set("kiosk", { ...draft.kiosk, idleTitle: v })}
-                />
-                <Text
-                  label="Subtítulo"
-                  value={draft.kiosk.idleSubtitle}
-                  onChange={(v) => set("kiosk", { ...draft.kiosk, idleSubtitle: v })}
-                />
-              </Row>
-            </Panel>
-
-            {draft.kiosk.categories.map((box, bi) => {
-              const updBox = (patch: Partial<typeof box>) =>
-                set(
-                  "kiosk",
-                  {
-                    ...draft.kiosk,
-                    categories: draft.kiosk.categories.map((x, j) =>
-                      j === bi ? { ...x, ...patch } : x,
-                    ),
-                  },
-                );
-              return (
-                <Panel key={box.id} title={box.name} meta={box.icon} defaultOpen={bi === 0}>
-                  <Row cols={3}>
-                    <Text label="Nombre" value={box.name} onChange={(v) => updBox({ name: v })} />
-                    <Text
-                      label="Icono"
-                      value={box.icon}
-                      onChange={(v) => updBox({ icon: v })}
-                      hint="Un emoji"
-                    />
-                    <Color label="Color" value={box.color} onChange={(v) => updBox({ color: v })} />
-                  </Row>
-                  {box.useDaily ? (
-                    <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
-                      Usa los tres del día de la pestaña «Del día». No hay nada más que configurar
-                      aquí.
-                    </p>
-                  ) : (
-                    <KioskBoxEditor
-                      box={box}
-                      categories={draft.categories}
-                      products={draft.products}
-                      sizes={draft.sizes}
-                      onChange={updBox}
-                    />
-                  )}
-                </Panel>
-              );
-            })}
-          </>
-        ) : null}
-
         {tab === "precios" ? (
           <>
             <Note>
-              Los precios que no son de una bebida concreta. Se cobran desde el servidor, así que lo
-              que pongas aquí es exactamente lo que paga el cliente.
+              Lo que se cobra aparte de la bebida. El precio de cada bebida está en «Menú».
             </Note>
 
             <Panel
@@ -1102,7 +1043,7 @@ export default function ContentEditor({
               />
               <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
                 Los vasos son los mismos para todo el menú y no tienen precio: lo que cuesta cada
-                bebida en cada tamaño se pone en su categoría, dentro de «Menú → Categorías» (o en la
+                bebida en cada tamaño se pone en su categoría, dentro de «Menú», en «Categorías y precios» (o en la
                 bebida, si tiene precio propio). Un tamaño sin precio en una categoría no se ofrece
                 para esas bebidas. Ordénalos del más pequeño al más grande: el primero en que se vende
                 cada bebida es el que viene marcado y el que se anuncia en el menú.
@@ -1143,8 +1084,8 @@ export default function ContentEditor({
         {tab === "textos" ? (
           <>
             <Note>
-              Los encabezados de cada sección. El título va en negro y la palabra destacada en
-              cursiva a color.
+              Toca una sección para cambiar lo que dice. El título sale en negro y la palabra
+              destacada, a color.
             </Note>
             {(Object.keys(draft.sections) as SectionKey[]).map((key) => {
               const s = draft.sections[key];
@@ -1153,7 +1094,7 @@ export default function ContentEditor({
               return (
                 <Panel key={key} title={SECTION_LABEL[key]} meta={`${s.title} ${s.accent}`}>
                   <Text
-                    label="Antetítulo"
+                    label="Texto pequeño de arriba"
                     value={s.eyebrow}
                     onChange={(v) => upd({ eyebrow: v })}
                   />
@@ -1220,7 +1161,7 @@ export default function ContentEditor({
 
             <Panel title="Sellos" meta={`${draft.rewards.filled} de ${draft.rewards.stamps}`}>
               <Text
-                label="Antetítulo"
+                label="Texto pequeño de arriba"
                 value={draft.rewards.eyebrow}
                 onChange={(v) => set("rewards", { ...draft.rewards, eyebrow: v })}
               />
@@ -1319,8 +1260,7 @@ export default function ContentEditor({
         {tab === "tiendas" ? (
           <>
             <Note>
-              Las coordenadas ubican la sede en el mapa real y también en el ilustrado, que es el
-              que se ve si el mapa no carga.
+              Toca una sede para cambiar su dirección, su horario o su teléfono.
             </Note>
             {draft.stores.map((s, i) => {
               const upd = (patch: Partial<typeof s>) =>
@@ -1469,6 +1409,7 @@ export default function ContentEditor({
         ) : null}
       </div>
       </div>
+      )}
 
       {/* Barra de guardado, siempre a la vista */}
       <div className="team-bar">
@@ -1492,7 +1433,7 @@ export default function ContentEditor({
             {bad.length > 0 && !error && tab !== "dia" ? (
               <button
                 type="button"
-                onClick={() => setTab("dia")}
+                onClick={() => onPart("dia")}
                 className="block min-h-11 text-left text-mango-deep underline underline-offset-4 sm:ml-3 sm:inline"
               >
                 {bad.length === 1 ? "Una oferta del día no baja" : `${bad.length} ofertas del día no bajan`} el
@@ -1528,256 +1469,49 @@ export default function ContentEditor({
 
 function Note({ children }: { children: React.ReactNode }) {
   return (
-    <p className="u-mono rounded-2xl border-[1.5px] border-ink/12 bg-white px-4 py-3 normal-case tracking-[0.01em] text-ink/60">
-      {children}
-    </p>
+    <p className="max-w-[68ch] leading-snug text-ink/75">{children}</p>
   );
 }
 
-/**
- * Elige qué productos del menú aparecen en una caja del quiosco.
- *
- * Los elegidos van arriba con su precio real y botón para quitar; abajo un
- * desplegable suma los que faltan. Si el producto no existe en «Menú», no sale
- * aquí: primero se crea allá, con su foto y su precio, y luego se elige aquí.
- */
-/**
- * Qué productos del menú lleva una caja del quiosco.
- *
- * Caja plana (Crispetas, Batidos del día): un solo picker con todo el menú.
- * Caja con sub-categorías (Batidos, Combos): un picker dentro de cada
- * sub-categoría, sólo con los productos de esa categoría. La pestaña «Todo»
- * del quiosco une sola lo elegido en cada una, así que no se configura.
- */
-function KioskBoxEditor({
-  box,
-  categories,
-  products,
-  sizes,
+/** «Agotado» en la propia fila: es lo que más se toca en un día de trabajo. */
+function SoldOut({
+  name,
+  value,
   onChange,
 }: {
-  box: SiteContent["kiosk"]["categories"][number];
-  categories: SiteContent["categories"];
-  products: SiteContent["products"];
-  sizes: SiteContent["sizes"];
-  onChange: (patch: Partial<typeof box>) => void;
+  name: string;
+  value: boolean;
+  onChange: (v: boolean) => void;
 }) {
-  const priceCtx = { sizes, categories };
-  const setFor = (key: string, v: string[]) =>
-    onChange({ productsByCategory: { ...box.productsByCategory, [key]: v } });
-
-  if (box.categoryIds.length === 0) {
-    return (
-      <ProductPicker
-        products={products}
-        priceCtx={priceCtx}
-        pool={products}
-        label="Productos de esta caja"
-        emptyHint="Vacía. Elige abajo los productos del menú que van aquí."
-        selected={box.productsByCategory[KIOSK_FLAT] ?? []}
-        onChange={(v) => setFor(KIOSK_FLAT, v)}
-      />
-    );
-  }
-
   return (
-    <div className="grid gap-3">
-      {box.categoryIds.map((catId) => {
-        const cat = categories.find((c) => c.id === catId);
-        const pool = products.filter((p) => p.category === catId);
-        return (
-          <div
-            key={catId}
-            className="grid gap-2 rounded-2xl border-[1.5px] border-ink/12 bg-paper p-3"
-          >
-            <span className="font-medium">{cat?.name ?? catId}</span>
-            {pool.length === 0 ? (
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
-                No hay productos en esta categoría del menú todavía.
-              </p>
-            ) : (
-              <ProductPicker
-                products={products}
-                priceCtx={priceCtx}
-                pool={pool}
-                label={`Productos de ${cat?.name ?? catId}`}
-                emptyHint="Sin elegir: salen todos los de esta categoría."
-                selected={box.productsByCategory[catId] ?? []}
-                onChange={(v) => setFor(catId, v)}
-              />
-            )}
-          </div>
-        );
-      })}
-      <SubcategoryPicker
-        categories={categories}
-        selected={box.categoryIds}
-        onChange={(v) => onChange({ categoryIds: v })}
-      />
-      <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
-        La pestaña «Todo» del quiosco une sola lo de cada sub-categoría.
-      </p>
-    </div>
+    <button
+      type="button"
+      aria-pressed={value}
+      aria-label={`Agotado: ${name}`}
+      onClick={() => onChange(!value)}
+      className={`min-h-11 rounded-full border-[1.5px] px-3.5 text-[0.92rem] font-medium transition-colors duration-100 ${
+        value ? "border-ink bg-ink text-paper" : "border-ink/25 bg-white text-ink/75 hover:border-ink"
+      }`}
+    >
+      {value ? "Agotado" : "Hay"}
+    </button>
   );
 }
 
-/**
- * Qué sub-categorías del menú muestra una caja, con nombres de verdad.
- *
- * Cada una sale como ficha con su nombre (no el id crudo) y botón para
- * quitar; abajo un desplegable suma las categorías del menú que falten. Las
- * nuevas se meten solas al crearlas en «Menú», aquí sólo se quitan o se
- * reponen.
- */
-function SubcategoryPicker({
-  categories,
-  selected,
-  onChange,
-}: {
-  categories: SiteContent["categories"];
-  selected: string[];
-  onChange: (v: string[]) => void;
-}) {
-  const rest = categories.filter((c) => !selected.includes(c.id));
+/** Lo que casi nunca se toca, guardado detrás de un botón. */
+function More({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div>
-      <span className="u-mono mb-1.5 block text-ink/60">
-        Sub-categorías que muestra · {selected.length}
-      </span>
-      <div className="grid gap-2">
-        {selected.map((id) => {
-          const cat = categories.find((c) => c.id === id);
-          return (
-            <div
-              key={id}
-              className="flex items-center gap-3 rounded-2xl border-[1.5px] border-ink/15 bg-white px-3 py-2"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">
-                  {cat?.name ?? "Categoría eliminada"}
-                </span>
-                <span className="u-mono block text-ink/60">
-                  {cat?.note ?? `id ${id} · ya no existe en Menú`}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => onChange(selected.filter((x) => x !== id))}
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
-                aria-label={`Quitar ${cat?.name ?? id}`}
-              >
-                ×
-              </button>
-            </div>
-          );
-        })}
-      </div>
-      {rest.length > 0 ? (
-        <div className="mt-2">
-          <Select
-            label="Añadir sub-categoría"
-            value=""
-            onChange={(v) => {
-              if (v) onChange([...selected, v]);
-            }}
-            options={[
-              { value: "", label: "— Elige una —" },
-              ...rest.map((c) => ({ value: c.id, label: c.name })),
-            ]}
-          />
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function ProductPicker({
-  products,
-  pool,
-  label,
-  emptyHint,
-  selected,
-  onChange,
-  priceCtx,
-}: {
-  products: SiteContent["products"];
-  priceCtx: PriceCtx;
-  /** De dónde se puede elegir (toda la carta o una sola categoría). */
-  pool: SiteContent["products"];
-  label: string;
-  emptyHint: string;
-  selected: string[];
-  onChange: (v: string[]) => void;
-}) {
-  const chosen = selected
-    .map((id) => products.find((p) => p.id === id))
-    .filter((p) => p !== undefined);
-  const rest = pool.filter((p) => !selected.includes(p.id));
-
-  return (
-    <div>
-      <span className="u-mono mb-1.5 block text-ink/60">
-        {label} · {chosen.length}
-      </span>
-      {chosen.length === 0 ? (
-        <p className="u-mono rounded-2xl border-[1.5px] border-dashed border-ink/20 px-4 py-3 normal-case tracking-[0.01em] text-ink/60">
-          {emptyHint}
-        </p>
-      ) : (
-        <div className="grid gap-2">
-          {chosen.map((p) => (
-            <div
-              key={p.id}
-              className="flex items-center gap-3 rounded-2xl border-[1.5px] border-ink/15 bg-white px-3 py-2"
-            >
-              <span
-                className="h-8 w-8 shrink-0 rounded-full border-[1.5px] border-ink"
-                style={{ background: p.color }}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{p.name}</span>
-                <span className="u-mono block text-ink/60">
-                  desde {money(fromPrice(p, priceCtx))}
-                  {p.soldOut ? " · agotado" : ""}
-                </span>
-              </span>
-              <button
-                type="button"
-                onClick={() => onChange(selected.filter((id) => id !== p.id))}
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
-                aria-label={`Quitar ${p.name}`}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {rest.length > 0 ? (
-        <div className="mt-2 flex gap-2">
-          <div className="min-w-0 flex-1">
-            <Select
-              label="Añadir producto del menú"
-              value=""
-              onChange={(v) => {
-                if (v) onChange([...selected, v]);
-              }}
-              options={[
-                { value: "", label: "— Elige uno —" },
-                ...rest.map((p) => ({
-                  value: p.id,
-                  label: `${p.name} · desde ${money(fromPrice(p, priceCtx))}`,
-                })),
-              ]}
-            />
-          </div>
-        </div>
-      ) : (
-        <p className="u-mono mt-2 normal-case tracking-[0.01em] text-ink/60">
-          Ya están todos los productos del menú en esta caja.
-        </p>
-      )}
+    <div className="grid gap-3 border-t-[1.5px] border-ink/10 pt-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="min-h-11 justify-self-start font-medium text-ink/75 underline underline-offset-4 hover:text-ink"
+      >
+        {open ? "Ocultar" : "Ver"} {label.charAt(0).toLowerCase() + label.slice(1)}
+      </button>
+      {open ? children : null}
     </div>
   );
 }
@@ -2044,11 +1778,13 @@ function ProductPrices({
   category,
   site,
   onChange,
+  onEditCategory,
 }: {
   product: SiteContent["products"][number];
   category: SiteContent["categories"][number];
   site: SiteContent;
   onChange: (patch: Partial<SiteContent["products"][number]>) => void;
+  onEditCategory: () => void;
 }) {
   const { sizes } = site;
   const catHasPrices = !!category.prices && Object.keys(category.prices).length > 0;
@@ -2057,7 +1793,7 @@ function ProductPrices({
   if (sizes.length === 0) {
     return (
       <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
-        No hay tamaños. Créalos en «Precios y adicionales».
+        No hay tamaños. Créalos en «Adicionales y domicilio».
       </p>
     );
   }
@@ -2066,7 +1802,7 @@ function ProductPrices({
     <div className="grid gap-2.5">
       {catHasPrices ? (
         <Toggle
-          label="Precio propio para esta bebida"
+          label="Precio propio, sólo para esta bebida"
           value={!!product.ownPrices}
           onChange={(v) =>
             onChange({
@@ -2085,7 +1821,7 @@ function ProductPrices({
           hint={
             product.ownPrices
               ? "No sigue el precio de la categoría"
-              : `Cuesta lo de «${category.name}»`
+              : `Cuesta lo mismo que todas las de «${category.name}»`
           }
         />
       ) : null}
@@ -2132,6 +1868,13 @@ function ProductPrices({
               </span>
             );
           })}
+          <button
+            type="button"
+            onClick={onEditCategory}
+            className="min-h-9 px-1 text-[0.92rem] font-medium text-ink/75 underline underline-offset-4 hover:text-ink"
+          >
+            Cambiarlo en toda la categoría
+          </button>
         </div>
       )}
     </div>

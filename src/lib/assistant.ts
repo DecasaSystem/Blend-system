@@ -8,10 +8,13 @@ import {
   firstSizeId,
   money,
   salePrice,
+  dayPrice,
+  daySizes,
+  productDiscount,
+  sizeNames,
   sizePrice,
   sizesFor,
 } from "./cart";
-import { discountFor } from "./discounts";
 
 /**
  * El asistente de la tienda: lo que sabe y lo que puede hacer.
@@ -83,19 +86,21 @@ export function buildInstructions(site: SiteContent, ctx: AssistantContext): str
         `«${p.tagline}»`,
       ];
       if (p.badge) bits.push(`etiqueta: ${p.badge}`);
-      const off = discountFor(p.id, site.discounts);
+      const promo = productDiscount(p, site);
+      const off = promo?.discount;
       if (off) {
         bits.push(
-          `CON DESCUENTO: ${off.percent} % (${off.name}), ya incluido en el precio; ${
+          `CON DESCUENTO: ${off.percent} % (${off.name})${promo.partial ? ` SÓLO en ${sizeNames(promo.sizes)}` : ""}, ya incluido en el precio; ${
             off.withExtras ? "también rebaja los toppings" : "los toppings van a precio normal"
           }`,
         );
       }
       if (p.soldOut) bits.push("AGOTADO hoy: no se puede pedir");
       const oferta = dailyIds.includes(p.id) ? dailyOffer[p.id] : null;
-      if (oferta) {
+      const hoy = daySizes(p, oferta, site);
+      if (oferta && hoy.length > 0) {
         bits.push(
-          `DEL DÍA: ${money(oferta.price)} el ${sizesFor(p, site)[0]?.label.toLowerCase() ?? "pequeño"}, quedan ${oferta.left}${oferta.why ? ` (${oferta.why})` : ""}`,
+          `DEL DÍA, sólo en estos tamaños: ${hoy.map((x) => `${x.size.label.toLowerCase()} (${x.size.volume}) ${money(x.price)}`).join(" / ")}, quedan ${oferta.left}${oferta.why ? ` (${oferta.why})` : ""}`,
         );
       }
       return `- ${bits.join(" · ")}`;
@@ -332,9 +337,12 @@ export function resolveCall(
       if (!sizeId) return { action: null, output: `${p.name} no tiene precio publicado; no se agregó.` };
       const qty = Math.min(10, Math.max(1, Math.floor(Number(a.qty) || 1)));
       const size = site.sizes.find((s) => s.id === sizeId);
+      // El mismo precio que le pone el navegador al agregarla.
+      const offer = site.dailyIds.includes(p.id) ? site.dailyOffer[p.id] : null;
+      const today = offer && offer.left > 0 ? dayPrice(p, offer, sizeId, site) : null;
       return {
         action: { name, productId: p.id, sizeId, qty },
-        output: `Hecho: ${qty}× ${p.name}${size ? ` ${size.label.toLowerCase()}` : ""} en el carrito, a ${money(salePrice(p, sizeId, site).price)} cada una.${
+        output: `Hecho: ${qty}× ${p.name}${size ? ` ${size.label.toLowerCase()}` : ""} en el carrito, a ${money(today ?? salePrice(p, sizeId, site).price)} cada una.${
           inShop ? "" : " El cliente estaba en otra página; se le llevó a la portada."
         }`,
       };

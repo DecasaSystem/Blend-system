@@ -14,6 +14,7 @@ export type TeamView =
   | "mensajes"
   | "contenido"
   | "descuentos"
+  | "quiosco"
   | "metricas"
   | "cuentas"
   | "ayuda";
@@ -35,6 +36,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
     items: [
       { id: "contenido", label: "Contenido" },
       { id: "descuentos", label: "Descuentos" },
+      { id: "quiosco", label: "Quiosco" },
     ],
   },
   {

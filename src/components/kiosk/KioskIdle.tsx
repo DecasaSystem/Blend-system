@@ -3,6 +3,7 @@
 import Logo from "../Logo";
 import InkField from "../InkField";
 import type { KioskConfig } from "@/lib/content";
+import { isVideoUrl, mediaUrl } from "@/lib/media";
 
 /**
  * Pantalla de espera del quiosco.
@@ -14,15 +15,19 @@ import type { KioskConfig } from "@/lib/content";
 export default function KioskIdle({
   kiosk,
   tienda,
+  salida,
   onTocar,
 }: {
   kiosk: KioskConfig;
   tienda: string;
+  /** El candado para cerrar el quiosco. */
+  salida: React.ReactNode;
   onTocar: () => void;
 }) {
   if (!kiosk.enabled) {
     return (
-      <main className="grid min-h-svh place-items-center bg-ink px-6 text-center text-paper">
+      <main className="relative grid min-h-svh place-items-center bg-ink px-6 text-center text-paper">
+        <div className="absolute right-4 top-4">{salida}</div>
         <div>
           <div className="mx-auto flex w-fit items-center gap-3">
             <Logo size={34} />
@@ -45,8 +50,16 @@ export default function KioskIdle({
       >
         <span className="sr-only">Toca para empezar</span>
       </button>
+      <div className="absolute right-4 top-4 z-20">{salida}</div>
 
-      {kiosk.idleVideo ? (
+      {kiosk.idleVideo && !isVideoUrl(kiosk.idleVideo) ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={mediaUrl(kiosk.idleVideo, { width: 1600 })}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : kiosk.idleVideo ? (
         <video
           src={kiosk.idleVideo}
           autoPlay

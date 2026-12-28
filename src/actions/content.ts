@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { siteContent, SITE_ROW_ID } from "@/db/schema";
 import { readDiscounts } from "@/lib/discounts-db";
 import { defaultSite, normalizeSite, SITE_TAG, type SiteContent } from "@/lib/site";
+import { withNewCategories } from "@/lib/kiosk-menu";
+import type { KioskConfig } from "@/lib/content";
 import { requireStaff } from "@/lib/session";
 
 /**
@@ -64,7 +66,16 @@ async function loadContent(): Promise<SiteContent> {
 export async function saveSiteContent(content: SiteContent) {
   const user = await requireStaff();
   // Los descuentos viven en su tabla: la copia que trae el editor puede ser vieja.
-  const data: SiteContent = { ...content, discounts: [] };
+  // El quiosco se edita en su propio apartado: manda lo que haya guardado, más
+  // las categorías que se acaben de crear aquí.
+  const base = defaultSite();
+  const row = await tryLoadRow();
+  const before = row ? normalizeSite({ ...base, ...row.data }) : base;
+  const data: SiteContent = {
+    ...content,
+    discounts: [],
+    kiosk: withNewCategories(before.kiosk, before.categories, content.categories),
+  };
   console.log("[saveSiteContent] Guardando contenido, editado por:", user.email);
 
   const written = await db
@@ -83,6 +94,29 @@ export async function saveSiteContent(content: SiteContent) {
   console.log("[saveSiteContent] Guardado OK:", written[0].id, written[0].updatedAt);
 
   // La tienda se sirve desde el servidor: hay que rehacerla para que se vea.
+  updateTag(SITE_TAG);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/**
+ * Guarda sólo lo del quiosco, sin tocar el resto del contenido: alguien puede
+ * estar publicando el menú a la vez. Va en una sola sentencia por eso mismo.
+ */
+export async function saveKioskConfig(config: KioskConfig) {
+  const user = await requireStaff();
+  const site = normalizeSite({ ...defaultSite(), kiosk: config });
+  await db
+    .insert(siteContent)
+    .values({ id: SITE_ROW_ID, data: site, updatedBy: user.email })
+    .onConflictDoUpdate({
+      target: siteContent.id,
+      set: {
+        data: sql`jsonb_set(${siteContent.data}, '{kiosk}', excluded.data -> 'kiosk')`,
+        updatedAt: new Date(),
+        updatedBy: user.email,
+      },
+    });
   updateTag(SITE_TAG);
   revalidatePath("/", "layout");
   return { ok: true };

@@ -51,15 +51,15 @@ try {
 
   // --- La burbuja abre en el asistente, sin cuenta ---
   await page.getByRole("button", { name: "Abrir el chat" }).click();
-  check("abre en la pestaña Asistente", await page.getByText("Asistente de BLEND").isVisible());
-  check("saluda", await page.getByText(/Soy el asistente de la tienda/).isVisible());
+  check("abre en la pestaña Asistente", await page.getByText("Asistente de BLEND", { exact: true }).isVisible());
+  check("saluda", await page.getByText("Hola, soy el asistente de BLEND").isVisible());
   check(
     "ofrece respuestas rápidas",
-    await page.getByRole("button", { name: "¿Qué me recomiendas?" }).isVisible(),
+    await page.getByRole("button", { name: "¿Qué me recomiendas hoy?" }).isVisible(),
   );
 
   // --- 1. Contra el servidor ---
-  await page.getByRole("button", { name: "¿Qué me recomiendas?" }).click();
+  await page.getByRole("button", { name: "¿Qué me recomiendas hoy?" }).click();
   if (HAS_KEY) {
     await page.waitForFunction(
       () => {
@@ -174,7 +174,7 @@ try {
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await page.waitForURL(`${URL}/cuenta`, { timeout: 60000 });
   await page.getByRole("button", { name: "Abrir el chat" }).click();
-  check("en /cuenta también está el asistente", await page.getByText("Asistente de BLEND").isVisible());
+  check("en /cuenta también está el asistente", await page.getByText("Asistente de BLEND", { exact: true }).isVisible());
   await ask("abre la ficha");
   await page.waitForURL(URL + "/", { timeout: 15000 });
   await page.waitForTimeout(2000);

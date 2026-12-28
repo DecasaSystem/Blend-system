@@ -44,7 +44,14 @@ import {
  */
 
 export type Topping = { name: string; price: number };
-export type DailyOffer = { price: number; left: number; why: string };
+export type DailyOffer = {
+  /** El de antes de los precios por tamaño: vale para el primero y los demás guardan su diferencia. */
+  price: number;
+  /** Lo que cuesta hoy en cada tamaño. Uno que no esté aquí va a su precio normal. */
+  prices?: Record<string, number>;
+  left: number;
+  why: string;
+};
 export type Faq = { q: string; a: string };
 
 export type SiteContent = {

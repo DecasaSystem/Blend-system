@@ -32,6 +32,7 @@ const load = {
   mensajes: () => import("./MessagesPanel"),
   contenido: () => import("./editor/ContentEditor"),
   descuentos: () => import("./DiscountsPanel"),
+  quiosco: () => import("./KioskPanel"),
   metricas: () => import("./stats/StatsPanel"),
   cuentas: () => import("./TeamPanel"),
   ayuda: () => import("./HelpPanel"),
@@ -41,6 +42,7 @@ const ChatPanel = dynamic(load.chat, { loading });
 const MessagesPanel = dynamic(load.mensajes, { loading });
 const ContentEditor = dynamic(load.contenido, { loading });
 const DiscountsPanel = dynamic(load.descuentos, { loading });
+const KioskPanel = dynamic(load.quiosco, { loading });
 const StatsPanel = dynamic(load.metricas, { loading });
 const TeamPanel = dynamic(load.cuentas, { loading });
 const HelpPanel = dynamic(load.ayuda, { loading });
@@ -62,11 +64,28 @@ export default function OrderBoard({
 
   // La parte abierta vive en la dirección: sigue ahí al recargar, los avisos
   // push enlazan directo, y «atrás» en el teléfono vuelve a la anterior.
-  const view = viewFrom(useSearchParams().get("ver"), user.role);
-  const go = useCallback((v: TeamView) => {
-    window.history.pushState(null, "", v === "pedidos" ? "/equipo" : `/equipo?ver=${v}`);
+  const params = useSearchParams();
+  const view = viewFrom(params.get("ver"), user.role);
+  // «Contenido» tiene partes, y también van en la dirección.
+  const part = view === "contenido" ? params.get("parte") : null;
+  const lastPart = useRef<string | null>(null);
+  useEffect(() => {
+    if (view === "contenido") lastPart.current = part;
+  }, [view, part]);
+
+  const go = useCallback((v: TeamView, p?: string | null) => {
+    window.history.pushState(
+      null,
+      "",
+      v === "pedidos" ? "/equipo" : `/equipo?ver=${v}${p ? `&parte=${p}` : ""}`,
+    );
     window.scrollTo({ top: 0, behavior: "instant" });
   }, []);
+  const openPart = useCallback((p: string | null) => go("contenido", p), [go]);
+  // Volver a «Contenido» desde otra parte deja donde se estaba (llegó un pedido
+  // y se fue a mirarlo); tocarlo estando ahí lleva al principio.
+  const fromNav = (v: TeamView) =>
+    go(v, v === "contenido" && view !== "contenido" ? lastPart.current : null);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -75,10 +94,10 @@ export default function OrderBoard({
     return () => clearTimeout(t);
   }, []);
 
-  // Contenido y Descuentos guardan lo que se está escribiendo: una vez abiertos
+  // Contenido, Descuentos y Quiosco guardan lo que se está escribiendo: una vez abiertos
   // se quedan montados, y cambiar de parte no borra un borrador a medias.
   const [kept, setKept] = useState<TeamView[]>([]);
-  if ((view === "contenido" || view === "descuentos") && !kept.includes(view)) {
+  if (["contenido", "descuentos", "quiosco"].includes(view) && !kept.includes(view)) {
     setKept([...kept, view]);
   }
   const [draft, setDraft] = useState(false);
@@ -157,7 +176,7 @@ export default function OrderBoard({
       <TeamNav
         user={user}
         view={view}
-        onView={go}
+        onView={fromNav}
         marks={{
           pedidos: open ? { n: open, urgent: waiting, title: `${open} sin entregar` } : undefined,
           chat: chatUnread
@@ -194,12 +213,22 @@ export default function OrderBoard({
         {view === "ayuda" ? <HelpPanel user={user} /> : null}
         {kept.includes("contenido") ? (
           <div hidden={view !== "contenido"}>
-            <ContentEditor onDirty={setDraft} />
+            <ContentEditor
+              part={part}
+              active={view === "contenido"}
+              onPart={openPart}
+              onDirty={setDraft}
+            />
           </div>
         ) : null}
         {kept.includes("descuentos") ? (
           <div hidden={view !== "descuentos"}>
             <DiscountsPanel />
+          </div>
+        ) : null}
+        {kept.includes("quiosco") ? (
+          <div hidden={view !== "quiosco"}>
+            <KioskPanel user={user} onOpenContent={openPart} />
           </div>
         ) : null}
       </main>

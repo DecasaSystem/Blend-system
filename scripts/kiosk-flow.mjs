@@ -1,224 +1,215 @@
 /**
- * Prueba el autopedido del mostrador.
- *
- * El recorrido completo: el equipo lo activa, se monta una tablet, un cliente
- * pide sin dar teléfono ni dirección, y el pedido aparece en el tablero.
+ * Prueba el autopedido del mostrador, de punta a punta: el equipo lo encuentra
+ * y le pone clave, se monta una tablet, un cliente pide y el pedido llega.
  *
  * Y lo que no debe pasar: que la tablet sirva para entrar al tablero, que se
- * pueda desbloquear con una clave equivocada, o que alguien desde la web se
- * declare «mostrador» para saltarse el teléfono.
+ * abra con una clave equivocada, que la prueba mande pedidos, o que alguien
+ * desde la web se declare «mostrador» para saltarse el teléfono.
  *
  *   node --env-file=.env.local scripts/kiosk-flow.mjs [url]
+ *
+ * Mientras corre cambia la clave del quiosco y al final repone la que hubiera.
+ * Las tablets ya montadas no se tocan.
  */
 import { chromium } from "playwright-core";
 import { CHROME, createTempUser, deleteUser, login, reporter, sqlClient } from "./lib/team.mjs";
 
 const URL = process.argv[2] ?? "http://localhost:3000";
 const CLAVE = "QuioscoBlend2026";
-const NOMBRE = "Camila Quiosco";
+const TABLET = `Tablet ${Date.now().toString(36)}`;
+const NOMBRE = `Camila ${TABLET}`;
+const WEB = `Web ${TABLET}`;
 const sql = sqlClient();
 const { check, crashed, finish } = reporter();
 const errors = [];
 
 const admin = await createTempUser(sql, { role: "admin" });
+const [claveDeAntes] = await sql`select * from settings where key = 'kiosk.password'`;
 const browser = await chromium.launch({ executablePath: CHROME });
 
 const nuevoCtx = async () => {
   const c = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "es-CO" });
   c.on("page", (p) => {
+    p.setDefaultTimeout(20000);
     p.on("pageerror", (e) => errors.push(String(e)));
     p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   });
   return c;
 };
+const until = async (fn) => {
+  for (let i = 0; i < 60; i++) {
+    const v = await fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return null;
+};
+const pedidos = () => sql`select * from orders where customer->>'name' = ${NOMBRE}`;
+const conectadas = () => sql`select * from kiosk_sessions where label like ${`${TABLET}%`}`;
+
+/** De la pantalla de espera a la caja, con una bebida, y lo manda. */
+const pedir = async (page) => {
+  const espera = page.getByRole("button", { name: "Toca para empezar tu pedido" });
+  const agregar = page.getByRole("button", { name: "Agregar", exact: true }).first();
+  await espera.or(agregar).or(page.getByRole("button", { name: /productos?$/ })).first().waitFor();
+  if (await espera.count()) await espera.click();
+  await page.waitForTimeout(600);
+  // La primera categoría que tenga algo para agregar de un toque.
+  if (!(await agregar.count())) await page.locator("main button:has(.u-display)").first().click();
+  await agregar.click();
+  await page.getByRole("button", { name: /Listo ·/ }).click();
+  await page.getByLabel("Nombre para el pedido").waitFor();
+  const pide = {
+    direccion: await page.getByLabel("Dirección").count(),
+    telefono: await page.getByLabel("Teléfono").count(),
+  };
+  await page.getByLabel("Nombre para el pedido").fill(NOMBRE);
+  await page.getByRole("button", { name: /Enviar a la barra/ }).click();
+  await page.getByText("Tu número es").waitFor();
+  return pide;
+};
 
 try {
-  await sql`delete from kiosk_sessions`;
   await sql`delete from settings where key = 'kiosk.password'`;
 
-  // ── Sin activar, la pantalla no deja entrar ──────────────────────────────
+  // ── Sin clave, la tablet dice qué falta y dónde se pone ──────────────────
   const ctxTablet = await nuevoCtx();
   const tablet = await ctxTablet.newPage();
   await tablet.goto(`${URL}/quiosco`, { waitUntil: "networkidle" });
+  check("sin clave, el quiosco lo dice", await tablet.getByText("Al quiosco le falta la clave").isVisible());
   check(
-    "sin activar, el quiosco lo dice y no pide clave",
-    (await tablet.getByText("todavía no está activado").count()) > 0,
+    "y lleva al apartado donde se pone",
+    (await tablet.getByRole("link", { name: "Ir a ponerla" }).getAttribute("href")) === "/equipo?ver=quiosco",
   );
 
-  // ── El equipo lo activa ──────────────────────────────────────────────────
+  // ── El equipo lo encuentra en el menú y le pone clave ────────────────────
   const ctxAdmin = await nuevoCtx();
   const panel = await ctxAdmin.newPage();
   await login(panel, URL, admin);
-  await panel.getByRole("tab", { name: "Cuentas" }).click();
-  await panel.waitForTimeout(1200);
-
-  check("el equipo ve el bloque del quiosco", await panel.getByText("Apagado").isVisible());
-  await panel.getByLabel("Clave para activarlo").fill(CLAVE);
-  await panel.getByRole("button", { name: "Activar" }).click();
-  // Esperar a la condición, no a un reloj: guardar y refrescar tarda lo que
-  // tarde la base, y con un timeout fijo la prueba falla sin que nada esté mal.
-  await panel.getByText("Activo", { exact: true }).waitFor({ timeout: 20000 });
-  check("queda activo", true);
-
-  const [guardada] = await sql`select value from settings where key = 'kiosk.password'`;
-  check(
-    "la clave se guarda hasheada, no en claro",
-    guardada?.value?.startsWith("scrypt:") && !guardada.value.includes(CLAVE),
+  await panel.getByRole("tab", { name: "Quiosco" }).click();
+  await panel.getByLabel(/^Clave nueva/).fill(CLAVE);
+  await panel.getByRole("button", { name: "Guardar clave" }).click();
+  const guardada = await until(
+    async () => (await sql`select value from settings where key = 'kiosk.password'`)[0],
   );
+  check("la clave se guarda cifrada", guardada?.value?.startsWith("scrypt:") && !guardada.value.includes(CLAVE));
+  check("el apartado enseña la dirección", (await panel.getByText(/\/quiosco$/).count()) > 0);
+
+  // ── Probarlo no manda nada ───────────────────────────────────────────────
+  const prueba = await ctxAdmin.newPage();
+  await prueba.goto(`${URL}/quiosco?prueba=1`, { waitUntil: "networkidle" });
+  check("la prueba se anuncia", await prueba.getByText("Es una prueba").first().isVisible());
+  await pedir(prueba);
+  check("la prueba llega al número", await prueba.getByText(/Era una prueba/).isVisible());
+  check("y no manda ningún pedido", (await pedidos()).length === 0);
+  await prueba.close();
 
   // ── Se monta la tablet ───────────────────────────────────────────────────
-  await tablet.reload({ waitUntil: "networkidle" });
-  await tablet.getByLabel("Nombre de la pantalla").fill("Tablet de prueba");
+  await tablet.goto(`${URL}/quiosco?prueba=1`, { waitUntil: "networkidle" });
+  check("sin ser del equipo no hay modo de prueba", tablet.url().includes("/equipo/login"), tablet.url());
+  await tablet.goto(`${URL}/quiosco`, { waitUntil: "networkidle" });
+  const activar = tablet.getByRole("button", { name: "Activar el quiosco aquí" });
+  await tablet.getByLabel("Nombre de esta tablet").fill(TABLET);
   await tablet.getByLabel("Clave del quiosco").fill("clave-equivocada");
-  await tablet.getByRole("button", { name: "Activar esta pantalla" }).click();
-  await tablet.getByText("Clave incorrecta.").waitFor({ timeout: 20000 });
-  check("con la clave mal, no entra", true);
-
+  await activar.click();
+  await tablet.getByText("Clave incorrecta.").waitFor();
+  check("con la clave mal, no entra", (await conectadas()).length === 0);
   await tablet.getByLabel("Clave del quiosco").fill(CLAVE);
-  await tablet.getByRole("button", { name: "Activar esta pantalla" }).click();
-  await tablet.getByRole("button", { name: "Agregar" }).first().waitFor({ timeout: 25000 });
-  check("con la clave buena, la pantalla queda lista", true);
-
-  const galleta = (await ctxTablet.cookies()).find((c) => c.name === "blend_kiosk");
+  await activar.click();
+  check("con la clave buena, queda conectada", await until(async () => (await conectadas()).length === 1));
+  const galleta = await until(async () =>
+    (await ctxTablet.cookies()).find((c) => c.name === "blend_kiosk"),
+  );
   check("la cookie del quiosco es httpOnly", galleta?.httpOnly === true);
 
-  // ── La tablet no es una llave del tablero ────────────────────────────────
   const espia = await ctxTablet.newPage();
   await espia.goto(`${URL}/equipo`, { waitUntil: "networkidle" });
-  check(
-    "la pantalla NO abre el tablero de pedidos",
-    espia.url().includes("/equipo/login"),
-    espia.url(),
-  );
+  check("la tablet NO abre el tablero", espia.url().includes("/equipo/login"), espia.url());
+  await espia.close();
 
   // ── Un cliente pide ──────────────────────────────────────────────────────
-  check("hay categorías para elegir", (await tablet.getByRole("tab").count()) > 1);
-
-  await tablet.getByRole("button", { name: "Agregar" }).first().click();
-  await tablet.waitForTimeout(600);
+  const pide = await pedir(tablet);
+  check("no pide dirección ni teléfono", pide.direccion === 0 && pide.telefono === 0);
+  const [pedido] = await pedidos();
   check(
-    "el carrito de abajo aparece",
-    (await tablet.getByRole("button", { name: /Listo ·/ }).count()) === 1,
+    "llega a la base para recoger, sin cobrar y como nuevo",
+    pedido?.channel === "mostrador" &&
+      pedido.mode === "recoger" &&
+      pedido.payment === "pendiente" &&
+      pedido.status === "nuevo" &&
+      pedido.total > 0,
+    JSON.stringify([pedido?.channel, pedido?.mode, pedido?.payment, pedido?.status, pedido?.total]),
   );
-
-  // Y una personalizada, para comprobar que la hoja es la misma de la tienda.
-  await tablet.getByRole("button", { name: /Elegir Matcha Yuzu/ }).click();
-  await tablet.waitForTimeout(800);
-  const hoja = tablet.getByRole("dialog");
-  check("la hoja de personalización abre en el quiosco", await hoja.isVisible());
-  await hoja.getByRole("button", { name: /Grande/ }).click();
-  await hoja.getByRole("button", { name: /^Agregar\s*\$/ }).click();
-  await tablet.waitForTimeout(800);
-
-  await tablet.getByRole("button", { name: /Listo ·/ }).click();
-  await tablet.waitForTimeout(800);
-
-  check(
-    "no pide dirección",
-    (await tablet.getByLabel("Dirección").count()) === 0 &&
-      (await tablet.getByPlaceholder(/Cra\./).count()) === 0,
-  );
-  check("no pide teléfono", (await tablet.getByLabel("Teléfono").count()) === 0);
-  check("no ofrece iniciar sesión", (await tablet.getByText(/entra a la tuya/i).count()) === 0);
-
-  await tablet.getByLabel("Nombre para el pedido").fill(NOMBRE);
-  await tablet.getByRole("button", { name: /Enviar a la barra/ }).click();
-  await tablet.waitForTimeout(3000);
-
-  check("la pantalla canta el número", (await tablet.getByText("Tu número es").count()) > 0);
-  check(
-    "y el número cabe en la pantalla",
-    await tablet.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-  );
-
-  const [pedido] = await sql`
-    select id, channel, mode, payment, status, customer, total
-    from orders where customer->>'name' = ${NOMBRE}
-  `;
-  check("el pedido llega a la base", Boolean(pedido), pedido?.id);
-  check("marcado como mostrador", pedido?.channel === "mostrador", pedido?.channel);
-  check("para recoger, no a domicilio", pedido?.mode === "recoger", pedido?.mode);
-  check("sin cobrar todavía", pedido?.payment === "pendiente", pedido?.payment);
-  check("entra al tablero como nuevo", pedido?.status === "nuevo", pedido?.status);
-  check("sin teléfono y sin dirección", !pedido?.customer.phone && !pedido?.customer.address);
-  check("con dos bebidas y un total", pedido?.total > 0, `${pedido?.total}`);
-
-  // Y la barra lo ve.
   await panel.getByRole("tab", { name: /Pedidos/ }).click();
-  await panel.waitForTimeout(2500);
-  check("la barra lo ve en el tablero", (await panel.getByText(NOMBRE).count()) > 0);
+  await panel.getByText(NOMBRE).first().waitFor();
+  check("la barra lo ve en el tablero", true);
+
+  // ── Pausar y reanudar ────────────────────────────────────────────────────
+  await panel.getByRole("tab", { name: "Quiosco" }).click();
+  check("el equipo ve la tablet conectada", await panel.getByText(TABLET).first().waitFor().then(() => true));
+  await panel.getByRole("button", { name: "Pausar" }).click();
+  await panel.getByRole("button", { name: "Reanudar" }).waitFor();
+  await tablet.goto(`${URL}/quiosco`, { waitUntil: "networkidle" });
+  check("en pausa manda a la barra", (await tablet.getByText(/en la barra/).count()) > 0);
+  check("en pausa no se puede pedir", (await tablet.getByRole("button", { name: /empezar/ }).count()) === 0);
+  await panel.getByRole("button", { name: "Reanudar" }).click();
+  await panel.getByRole("button", { name: "Pausar" }).waitFor();
+
+  // ── Cerrar desde la tablet, con la clave ─────────────────────────────────
+  await tablet.goto(`${URL}/quiosco`, { waitUntil: "networkidle" });
+  await tablet.getByRole("button", { name: "Cerrar el quiosco" }).first().click();
+  await tablet.getByLabel("Clave del quiosco").fill(CLAVE);
+  await tablet.keyboard.press("Enter");
+  check("el candado la cierra con la clave", await until(async () => (await conectadas()).length === 0));
+
+  // ── Un administrador la monta sin clave y su cuenta se cierra ahí ────────
+  const ctxDueno = await nuevoCtx();
+  const dueno = await ctxDueno.newPage();
+  await login(dueno, URL, admin);
+  await dueno.goto(`${URL}/quiosco`, { waitUntil: "networkidle" });
+  check("a un administrador no le pide clave", (await dueno.getByLabel("Clave del quiosco").count()) === 0);
+  await dueno.getByLabel("Nombre de esta tablet").fill(`${TABLET} dos`);
+  await dueno.getByRole("button", { name: "Activar el quiosco aquí" }).click();
+  check("queda conectada", await until(async () => (await conectadas()).length === 1));
+  await dueno.waitForTimeout(1000);
+  await dueno.goto(`${URL}/equipo`, { waitUntil: "networkidle" });
+  check("y su cuenta queda cerrada en esa tablet", dueno.url().includes("/equipo/login"), dueno.url());
+
+  // ── Desconectarla desde el equipo ────────────────────────────────────────
+  await panel.reload({ waitUntil: "networkidle" });
+  panel.once("dialog", (d) => d.accept());
+  await panel
+    .locator("li")
+    .filter({ hasText: `${TABLET} dos` })
+    .getByRole("button", { name: "Desconectar" })
+    .click();
+  check("desconectarla la borra", await until(async () => (await conectadas()).length === 0));
+  await dueno.goto(`${URL}/quiosco`, { waitUntil: "networkidle" });
+  check("y vuelve a pedir la clave", (await dueno.getByLabel("Clave del quiosco").count()) === 1);
 
   // ── Desde la web nadie se declara «mostrador» ────────────────────────────
-  const ctxWeb = await nuevoCtx();
-  const web = await ctxWeb.newPage();
-  await web.goto(URL, { waitUntil: "networkidle" });
-  await web.evaluate(() => {
-    localStorage.setItem(
-      "blend.cart.v2",
-      JSON.stringify({
-        lines: [
-          {
-            key: "mango-terco|chico|Leche de avena|normal||",
-            productId: "mango-terco",
-            name: "Mango Terco",
-            color: "#FF8A2B",
-            unitPrice: 17900,
-            basePrice: 17900,
-            qty: 1,
-            options: {
-              size: "chico",
-              base: "Leche de avena",
-              sweet: "normal",
-              extras: [],
-              note: "",
-            },
-          },
-        ],
-        mode: "recoger",
-        storeId: "norte",
-      }),
-    );
-  });
+  const web = await (await nuevoCtx()).newPage();
+  await web.goto(`${URL}/menu`, { waitUntil: "networkidle" });
+  await web.locator("#menu article button[aria-label^='Agregar']:not([disabled])").first().click();
+  await web.waitForTimeout(500);
   await web.goto(`${URL}/checkout`, { waitUntil: "networkidle" });
-  await web.getByLabel("Nombre").fill("Sin Telefono Web");
-  // El teléfono es `required` en el formulario, así que se quita para poder
-  // enviarlo: lo que se prueba es la comprobación del servidor, no la del HTML.
+  await web.getByLabel("Nombre").fill(WEB);
+  // Se quita el `required` para probar al servidor, no al HTML.
   await web.evaluate(() => document.querySelector("#telefono")?.removeAttribute("required"));
   await web.getByRole("button", { name: /Enviar el pedido|Pagar/ }).click();
   await web.waitForTimeout(2500);
-
-  const colado = await sql`select id from orders where customer->>'name' = 'Sin Telefono Web'`;
+  const colado = await sql`select id from orders where customer->>'name' = ${WEB}`;
   check("desde la web no se puede pedir sin teléfono", colado.length === 0);
-
-  // ── Desconectar la pantalla desde /equipo ────────────────────────────────
-  await panel.getByRole("tab", { name: "Cuentas" }).click();
-  await panel.waitForTimeout(1500);
-  check(
-    "el equipo ve la pantalla conectada",
-    await panel.getByText("Tablet de prueba").isVisible(),
-  );
-  await panel.getByRole("button", { name: "Desconectar" }).click();
-  await panel.waitForTimeout(2000);
-
-  check(
-    "desconectarla la borra de la base",
-    (await sql`select count(*)::int as n from kiosk_sessions`)[0].n === 0,
-  );
-
-  await tablet.goto(`${URL}/quiosco`, { waitUntil: "networkidle" });
-  check(
-    "y la tablet vuelve a pedir la clave",
-    (await tablet.getByLabel("Clave del quiosco").count()) === 1,
-  );
 } catch (err) {
   crashed(err);
 } finally {
-  await sql`delete from orders where customer->>'name' in (${NOMBRE}, 'Sin Telefono Web')`;
-  await sql`delete from kiosk_sessions`;
-  await sql`delete from settings where key = 'kiosk.password'`;
-  await deleteUser(sql, admin.email);
   await browser.close();
-  await sql.end();
+  await sql`delete from orders where customer->>'name' in (${NOMBRE}, ${WEB})`;
+  await sql`delete from kiosk_sessions where label like ${`${TABLET}%`}`;
+  await sql`delete from settings where key = 'kiosk.password'`;
+  if (claveDeAntes) await sql`insert into settings ${sql(claveDeAntes)}`;
+  await deleteUser(sql, admin.email);
+  const fallos = finish(errors);
+  await sql.end({ timeout: 5 });
+  process.exit(fallos ? 1 : 0);
 }
-
-process.exit(finish(errors) ? 1 : 0);

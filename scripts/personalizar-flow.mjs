@@ -45,15 +45,23 @@ const publish = async (page) => {
 const restoreSiteContent = await backupSiteContent(sql);
 
 try {
-  await sql`delete from site_content`;
-
   const admin = await ctx.newPage();
   await login(admin, URL, user);
-  await admin.getByRole("tab", { name: /Contenido/ }).click();
-  await admin.waitForTimeout(600);
+  // Se parte del contenido de fábrica. Restaurándolo desde el editor y no
+  // borrándolo de la base, que la tienda seguiría un minuto con el de antes.
+  await admin.goto(`${URL}/equipo?ver=contenido&parte=marca`, { waitUntil: "networkidle" });
+  admin.once("dialog", (d) => d.accept());
+  await admin.locator("summary").filter({ hasText: "Volver al contenido original" }).click();
+  await admin.getByRole("button", { name: "Restaurar" }).click();
+  for (let i = 0; i < 60; i++) {
+    if ((await sql`select 1 from site_content`).length === 0) break;
+    await admin.waitForTimeout(250);
+  }
+  await admin.waitForTimeout(1000);
+  await admin.goto(`${URL}/equipo?ver=contenido`, { waitUntil: "networkidle" });
 
   // ── El carrusel: foto principal y fondo ──────────────────────────────────
-  await admin.getByRole("button", { name: "Carrusel" }).click();
+  await admin.getByRole("button", { name: "Carrusel", exact: true }).click();
   await admin.locator("details").first().locator("summary").click();
 
   const principal = admin.getByPlaceholder("Pega la URL de la foto").first();
@@ -64,7 +72,7 @@ try {
   check("hay campo para el fondo", await fondo.isVisible());
   await fondo.fill(FOTO);
 
-  const slider = admin.locator('input[type="range"]').first();
+  const slider = admin.getByLabel(/^Cuánto se ve el fondo/).first();
   check("aparece el control del fondo al poner una", await slider.isVisible());
   await slider.fill("25");
 
@@ -126,8 +134,8 @@ try {
   );
   await tienda.evaluate(() => localStorage.removeItem("blend.cart.v2"));
 
-  // ── Precios y adicionales ────────────────────────────────────────────────
-  await admin.getByRole("button", { name: "Precios y adicionales" }).click();
+  // ── Adicionales y domicilio ────────────────────────────────────────────────
+  await admin.getByRole("button", { name: "Adicionales y domicilio" }).click();
   await admin.waitForTimeout(300);
 
   // Cada bloque tiene sus propios "Nombre" y "Precio": hay que acotar.
@@ -136,7 +144,7 @@ try {
   // Un adicional nuevo, con nombre reconocible.
   await admin.getByRole("button", { name: "+ Añadir adicional" }).click();
   await bloque("Adicionales").getByLabel("Nombre").last().fill("Miel de café");
-  await bloque("Adicionales").getByLabel("Precio", { exact: true }).last().fill("9100");
+  await bloque("Adicionales").getByLabel(/^Precio/).last().fill("9100");
 
   // Y el domicilio.
   await admin.getByLabel("Costo del domicilio").fill("12400");
@@ -144,12 +152,14 @@ try {
 
   // El precio del vaso grande de Mango Terco, que ahora vive en la bebida y no
   // en un recargo global: 22.400 -> 25.200.
-  await admin.getByRole("button", { name: "Menú" }).click();
+  await admin.getByRole("button", { name: "Menú", exact: true }).click();
   await admin.waitForTimeout(400);
   const bebida = admin.locator('details:has(summary:has-text("Mango Terco"))');
   await bebida.locator("summary").click();
   await admin.waitForTimeout(300);
-  await bebida.getByLabel("Grande · 500 ml").fill("25200");
+  const propio = bebida.getByRole("button", { name: /Precio propio/ });
+  if (await propio.count()) await propio.click();
+  await bebida.getByLabel(/^Grande/).first().fill("25200");
   await publish(admin);
 
   // Ésta a precio de lista, la del menú: la del día sale en la portada.
@@ -159,6 +169,10 @@ try {
     .getByRole("button", { name: /Personalizar Mango Terco/ })
     .click();
   const hoja = tienda.getByRole("dialog");
+  // La ficha enseña los primeros y guarda el resto tras «+N más».
+  const mas = hoja.getByRole("button", { name: /^\+\s*\d+ más/ });
+  await hoja.getByRole("button", { name: /^Agregar\s*\$/ }).waitFor();
+  while (await mas.count()) await mas.first().click();
   check("el adicional nuevo se ofrece", await hoja.getByText("Miel de café").isVisible());
   check(
     "con su precio",
@@ -208,9 +222,9 @@ try {
   });
   await tienda.reload({ waitUntil: "networkidle" });
   check(
-    "el navegador se cree el precio falso",
+    "el carrito vuelve solo al precio real",
     await tienda
-      .getByText(/^\$\s*100$/)
+      .getByText(/^\$\s*34\.300$/)
       .first()
       .isVisible(),
   );
@@ -220,18 +234,13 @@ try {
   await tienda.getByLabel("Dirección").fill("Cra. 14 #12-40");
   await tienda.getByRole("button", { name: /Enviar el pedido|Pagar/ }).click();
 
-  const aviso = tienda.getByRole("alert");
-  await aviso.waitFor({ timeout: 20000 }).catch(() => {});
-  check("el servidor rechaza el precio manipulado", await aviso.isVisible());
-
-  const [colado] = await sql`
-    select total from orders where customer->>'name' = 'Prueba Manipulada'
-  `;
-  check(
-    "y no queda ningún pedido barato en la base",
-    !colado,
-    colado ? `total=${colado.total}` : "",
-  );
+  let pedido;
+  for (let i = 0; i < 60 && !pedido; i++) {
+    [pedido] = await sql`select total from orders where customer->>'name' = 'Prueba Manipulada'`;
+    if (!pedido) await tienda.waitForTimeout(250);
+  }
+  // 34.300 de la bebida + 12.400 del domicilio.
+  check("y se cobra el precio real, no el manipulado", pedido?.total === 46700, `total=${pedido?.total}`);
 } catch (err) {
   crashed(err);
 } finally {

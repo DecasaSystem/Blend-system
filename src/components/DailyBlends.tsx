@@ -8,7 +8,7 @@ import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
 import { useStamp } from "./useStamp";
 import { flyToCart } from "@/lib/fly";
-import { defaultOptions, firstSizeId, money, offerPriceOf, priceOf } from "@/lib/cart";
+import { dayDeal, defaultOptions, money } from "@/lib/cart";
 
 export default function DailyBlends() {
   const { add, openSheet } = useCart();
@@ -24,9 +24,12 @@ export default function DailyBlends() {
   }).format(new Date());
 
   // El equipo puede quitar del catálogo un producto que estaba de oferta.
-  const items = dailyIds
-    .map((id) => products.find((p) => p.id === id))
-    .filter((p): p is NonNullable<typeof p> => Boolean(p) && Boolean(dailyOffer[p!.id]));
+  // Y una sin precio del día en ningún tamaño no es una oferta.
+  const items = dailyIds.flatMap((id) => {
+    const p = products.find((x) => x.id === id);
+    const deal = p ? dayDeal(p, dailyOffer[id], site) : null;
+    return p && deal ? [{ p, deal }] : [];
+  });
 
   if (items.length === 0) return null;
 
@@ -54,25 +57,14 @@ export default function DailyBlends() {
 
         {/* Riel en móvil, rejilla a partir de sm */}
         <div ref={grid} className="rail -mx-4 mt-12 gap-4 px-4 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:px-0 lg:grid-cols-3">
-          {items.map((p, idx) => {
+          {items.map(({ p, deal }, idx) => {
             const offer = dailyOffer[p.id];
             const pct = Math.min(100, Math.round((offer.left / 30) * 100));
             const agotado = p.soldOut || offer.left <= 0;
 
             /* Lo que hay que arrastrar para que personalizarla no le quite el
                precio del día. */
-            // La oferta se fija sobre el primer tamaño en que se vende la
-            // bebida; los demás guardan su diferencia. Ése es el que se anuncia.
-            const vasoBase = firstSizeId(p, site);
-            const lista = priceOf(p, vasoBase, site);
-            const oferta = {
-              basePrice: offerPriceOf(p, offer.price, vasoBase, site),
-              listPrice: lista,
-              offerLabel: "Precio del día",
-              maxQty: offer.left,
-              keySuffix: "dia",
-            };
-            const personalizar = () => openSheet(p, { offer: oferta });
+            const personalizar = () => openSheet(p, { offer: deal.line });
 
             return (
               <article
@@ -124,14 +116,19 @@ export default function DailyBlends() {
                   <p className="u-mono mt-2 line-clamp-1 text-ink/40 sm:mt-3">{offer.why}</p>
                 ) : null}
 
-                <div className="mt-3 flex items-end gap-2 sm:mt-5 sm:gap-2.5">
-                  <span className="u-price text-2xl sm:text-3xl" style={{ color: p.color }}>
-                    {money(oferta.basePrice)}
-                  </span>
-                  <span className="u-mono mb-1 text-ink/35 line-through sm:mb-2">
-                    {money(lista)}
-                  </span>
-                </div>
+                {/* Cada tamaño en oferta con su precio: sin decir de qué vaso es,
+                    no se sabe qué se está pagando. */}
+                <ul className="mt-3 grid gap-1 sm:mt-5">
+                  {deal.sizes.map(({ size, price, list }) => (
+                    <li key={size.id} className="flex items-baseline gap-2.5">
+                      <span className="w-14 shrink-0 font-medium">{size.volume || size.label}</span>
+                      <span className={`u-price ${deal.sizes.length > 1 ? "text-xl" : "text-2xl sm:text-3xl"}`}>
+                        {money(price)}
+                      </span>
+                      {price < list ? <s className="text-[0.9rem] text-ink/60">{money(list)}</s> : null}
+                    </li>
+                  ))}
+                </ul>
 
                 <div className="mt-3 sm:mt-4">
                   <div className="u-mono mb-1.5 flex justify-between text-ink/45">
@@ -161,21 +158,16 @@ export default function DailyBlends() {
                     onClick={(e) => {
                       flyToCart(e.currentTarget, p.color);
                       add({
+                        ...deal.line,
                         productId: p.id,
-                        // Separa esta línea de la misma bebida a precio de lista
-                        keySuffix: "dia",
                         name: p.name,
                         color: p.color,
-                        basePrice: oferta.basePrice,
-                        listPrice: lista,
-                        offerLabel: "Precio del día",
-                        maxQty: offer.left,
-                        options: defaultOptions(builderBases[0]?.name ?? "", vasoBase),
+                        options: defaultOptions(builderBases[0]?.name ?? "", deal.first.size.id),
                       });
                     }}
                     className="btn btn-ube min-w-0 flex-1 whitespace-nowrap px-3 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {agotado ? "Agotado" : `Agregar ${money(oferta.basePrice)}`}
+                    {agotado ? "Agotado" : `Agregar ${deal.sizes.length > 1 ? deal.first.size.volume : money(deal.first.price)}`}
                   </button>
                 </div>
               </article>

@@ -13,6 +13,7 @@ export async function readDiscounts(): Promise<Discount[]> {
       percent: discounts.percent,
       withExtras: discounts.withExtras,
       productIds: discounts.productIds,
+      sizeIds: discounts.sizeIds,
       active: discounts.active,
     })
     .from(discounts)

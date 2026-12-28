@@ -2,18 +2,22 @@ import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import KioskLock from "@/components/kiosk/KioskLock";
 import KioskOrder from "@/components/kiosk/KioskOrder";
+import KioskTrial from "@/components/kiosk/KioskTrial";
 import { getKioskSession } from "@/lib/kiosk";
 import { kioskConfigured } from "@/lib/kiosk";
 import { paymentsEnabled } from "@/lib/payments";
 import { resolveOrderReturn } from "@/lib/settle-payment";
 import { publishedSite } from "@/lib/site-data";
+import { getSessionUser } from "@/lib/session";
 
 /**
  * Pantalla de autopedido del mostrador.
  *
- * No hay ningún enlace hacia aquí en toda la tienda: se llega escribiendo la
- * dirección. Eso no es la seguridad —la clave lo es— pero evita que un cliente
- * de la web tropiece con ella.
+ * La tienda no enlaza hacia aquí, para que un cliente de la web no tropiece con
+ * ella; el equipo sí, desde su apartado «Quiosco». La seguridad es la clave.
+ *
+ * Con `?prueba=1` el equipo lo recorre como lo vería un cliente, sin clave y
+ * sin mandar nada.
  */
 
 export const metadata: Metadata = {
@@ -38,9 +42,27 @@ export const dynamic = "force-dynamic";
 export default async function QuioscoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ pedido?: string }>;
+  searchParams: Promise<{ pedido?: string; prueba?: string }>;
 }) {
-  const { pedido } = await searchParams;
+  const { pedido, prueba } = await searchParams;
+
+  if (prueba) {
+    const user = await getSessionUser();
+    if (!user || user.role === "repartidor") redirect("/equipo?ver=quiosco");
+    const site = await publishedSite();
+    return (
+      <KioskTrial>
+        <KioskOrder
+          prueba
+          tienda={site.stores[0]?.name ?? "Mostrador"}
+          etiqueta="Prueba"
+          kiosk={site.kiosk}
+          pagosEnLinea={paymentsEnabled() && site.kiosk.payOnline}
+        />
+      </KioskTrial>
+    );
+  }
+
   const sesion = await getKioskSession();
 
   /*
@@ -54,7 +76,14 @@ export default async function QuioscoPage({
   const site = await publishedSite();
 
   if (!sesion) {
-    return <KioskLock stores={site.stores} activo={await kioskConfigured()} />;
+    const [activo, user] = await Promise.all([kioskConfigured(), getSessionUser()]);
+    return (
+      <KioskLock
+        stores={site.stores}
+        activo={activo}
+        equipo={user && user.role !== "repartidor" ? { name: user.name, admin: user.role === "admin" } : null}
+      />
+    );
   }
 
   // La tablet volviendo de Bold: se resuelve el pedido aquí, como en la tienda.

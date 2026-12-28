@@ -207,15 +207,18 @@ export function MaybeMoney({
   value,
   onChange,
   placeholder = "No se vende",
+  hideLabel = false,
 }: {
   label: string;
+  /** Cuando ya se lee al lado de qué es. */
+  hideLabel?: boolean;
   value: number | undefined;
   onChange: (v: number | undefined) => void;
   placeholder?: string;
 }) {
   return (
     <label className="block">
-      <span className="u-mono mb-1.5 block text-ink/60">{label}</span>
+      <span className={hideLabel ? "sr-only" : "u-mono mb-1.5 block text-ink/60"}>{label}</span>
       <MoneyInput value={value} onChange={onChange} placeholder={placeholder} />
     </label>
   );
@@ -653,7 +656,18 @@ export function Panel({
   children,
   defaultOpen = false,
   onRemove,
+  removeLabel = "Eliminar",
+  thumb,
+  aside,
+  warn = false,
 }: {
+  /** La foto o el color, para reconocerlo sin abrirlo. */
+  thumb?: React.ReactNode;
+  /** Un botón a la mano en la propia fila. */
+  aside?: React.ReactNode;
+  /** El resumen dice algo que hay que arreglar. */
+  warn?: boolean;
+  removeLabel?: string;
   title: string;
   meta?: string;
   children: React.ReactNode;
@@ -665,31 +679,39 @@ export function Panel({
       open={defaultOpen}
       className="group overflow-hidden rounded-[22px] border-[1.5px] border-ink/15 bg-white"
     >
-      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 marker:content-['']">
+      <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 px-4 py-2 marker:content-['']">
         <span
           className="u-mono text-ink/60 transition-transform group-open:rotate-90"
           aria-hidden="true"
         >
           ›
         </span>
+        {thumb}
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{title}</span>
-          {meta ? <span className="u-mono block text-ink/60">{meta}</span> : null}
+          <span className="block truncate font-medium first-letter:uppercase">{title}</span>
+          {meta ? (
+            <span className={`u-mono block ${warn ? "text-mango-deep" : "text-ink/65"}`}>{meta}</span>
+          ) : null}
         </span>
+        {/* Dentro del resumen, un toque aquí no debe abrir ni cerrar el bloque. */}
+        {aside ? (
+          <span className="shrink-0" onClick={(e) => e.preventDefault()}>
+            {aside}
+          </span>
+        ) : null}
+      </summary>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t-[1.5px] border-ink/10 p-4">
+        {children}
         {onRemove ? (
           <button
             type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              onRemove();
-            }}
-            className="u-mono min-h-11 shrink-0 rounded-full border-[1.5px] border-ink/20 px-3 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
+            onClick={onRemove}
+            className="min-h-11 justify-self-start font-medium text-mango-deep underline underline-offset-4"
           >
-            Eliminar
+            {removeLabel}
           </button>
         ) : null}
-      </summary>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 border-t-[1.5px] border-ink/10 p-4">{children}</div>
+      </div>
     </details>
   );
 }

@@ -174,7 +174,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   </Dd>
                   <Dt>Administrador</Dt>
                   <Dd>
-                    Todo lo anterior, y además crea y borra cuentas, configura el quiosco y puede
+                    Todo lo anterior, y además crea y borra cuentas, pone la clave del quiosco y puede
                     borrar el historial de pedidos.
                   </Dd>
                   <Dt>Repartidor</Dt>
@@ -511,9 +511,12 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             <Steps
               title="Cómo se hace un cambio"
               steps={[
-                <>Elige la parte que quieres cambiar (Menú, Precios, Textos…).</>,
                 <>
-                  Abre el recuadro del elemento (cada producto, sede o slide es uno) y edita los
+                  Toca en el dibujo de la tienda la parte que quieres cambiar, o una de las tareas de
+                  arriba («Marcar algo agotado», «Cambiar un precio»…).
+                </>,
+                <>
+                  Abre el recuadro del elemento (cada producto, sede o pantalla es uno) y edita los
                   campos. La barra de abajo dirá <b>«Cambios sin publicar»</b>.
                 </>,
                 <>
@@ -537,7 +540,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             <Grid>
               <Card title="Carrusel">
                 <P small>
-                  Las pantallas grandes de arriba de la página. Cada slide tiene antetítulo,
+                  Las pantallas grandes de arriba de la página. Cada una tiene un texto pequeño,
                   título (una línea en negro y otra a color), botón y dos imágenes: la{" "}
                   <b>foto principal</b> junto al texto y el <b>fondo</b>, que admite video. Si dejas
                   una vacía, se dibuja la ilustración del vaso.
@@ -545,40 +548,33 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               </Card>
               <Card title="Del día">
                 <P small>
-                  Las tres bebidas en oferta, con su precio rebajado, cuántas quedan y por qué
-                  están de oferta. Al llegar a cero unidades la tienda las muestra agotadas.
-                  Cámbialas cada mañana. Si una oferta cuesta igual o más que su precio normal, sale un
-                  número naranja en <b>Contenido</b> y en <b>Del día</b>, y la bebida te dice cuánto
-                  se pasa.
+                  Las tres bebidas en oferta, con <b>un precio por cada medida</b> del vaso. La medida
+                  que dejes vacía se vende a su precio normal. Al poner cero unidades salen agotadas.
+                  Cámbialas cada mañana. Si una medida cuesta igual o más que su precio normal, sale
+                  un número naranja en <b>Contenido</b> y al lado del precio te dice cuánto se pasa.
                 </P>
               </Card>
               <Card title="Menú">
                 <P small>
                   Las categorías (Batidos, Matcha, Açaí…) y los productos de cada una: nombre,
-                  descripción, <b>precio de cada vaso</b> (chico, grande…), color, foto, recipiente,
-                  ingredientes, etiqueta («Nuevo», «Más pedido») y el interruptor <b>Agotado</b>,
-                  que lo deja visible pero sin poderse pedir.
+                  descripción, foto, ingredientes y etiqueta («Nuevo», «Más pedido»). El <b>precio</b> lo
+                  pone la categoría y vale para todas sus bebidas; a una le puedes dar precio propio.
+                  El botón <b>Hay / Agotado</b> está en la misma fila: agotada se ve, pero no se puede
+                  pedir.
                 </P>
               </Card>
               <Card title="Arma tu blend">
                 <P small>
                   Las bases (leche de avena, agua de coco…), los ingredientes con su color y
                   calorías, cuántos puede elegir el cliente, cuántos entran en el precio base y
-                  cuáles salen marcados al abrir. El precio se define en «Precios y adicionales».
+                  cuáles salen marcados al abrir. El precio se define en «Adicionales y domicilio».
                 </P>
               </Card>
-              <Card title="Quiosco">
-                <P small>
-                  Lo que ve la tablet del mostrador: la pantalla de espera (video y texto) y las
-                  cajas de productos. Todo sale del catálogo de «Menú»: aquí sólo eliges qué
-                  aparece en cada caja. Nada se crea dos veces.
-                </P>
-              </Card>
-              <Card title="Precios y adicionales">
+              <Card title="Adicionales y domicilio">
                 <P small>
                   Los precios que no son de una bebida concreta: los <b>adicionales</b> (granola,
                   mantequilla de maní…), los <b>tamaños</b> que existen (nombre y volumen; el
-                  precio de cada uno se pone en cada bebida, en «Menú»), el <b>domicilio</b> y
+                  precio de cada uno se pone en «Menú»), el <b>domicilio</b> y
                   desde cuánto va gratis, y el precio base del blend armado. Lo que pongas aquí es
                   exactamente lo que se cobra.
                 </P>
@@ -655,7 +651,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                   En <b>Descuentos</b>, pulsa <b>Crear descuento</b> y elige el porcentaje.
                 </>,
                 <>
-                  Di qué rebaja: <b>Sólo la bebida</b> (los adicionales se cobran completos) o{" "}
+                  Di en qué medidas del vaso: <b>En todas</b>, o <b>Sólo en algunas</b> y marcas cuáles
+                  (por ejemplo, 15 % sólo en 16 oz). Luego, qué rebaja: <b>Sólo la bebida</b> (los adicionales se cobran completos) o{" "}
                   <b>La bebida con sus adicionales</b> (todo baja).
                 </>,
                 <>
@@ -678,11 +675,12 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               <Card title="Cuando se cruzan">
                 <Ul>
                   <li>
-                    Los descuentos no se suman. Si un producto está en dos, se aplica el de mayor
-                    porcentaje.
+                    Los descuentos no se suman. Si una bebida está en dos para la misma medida, se
+                    aplica el de mayor porcentaje.
                   </li>
                   <li>
-                    En las bebidas <b>Del día</b> manda el precio del día.
+                    En las bebidas <b>Del día</b> manda el precio del día, en las medidas que lo
+                    tengan.
                   </li>
                   <li>
                     <b>Arma tu blend</b> no entra en los descuentos: no es un producto del menú.
@@ -702,28 +700,25 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
           >
             <P>
               Una tablet en la barra donde el cliente arma su pedido solo, de pie. Está en la
-              dirección <Mono>/quiosco</Mono>, sin ningún enlace desde la tienda: se llega
-              escribiéndola y con una clave. Los pedidos entran al tablero marcados{" "}
-              <b>Mostrador</b> y para recoger. Si el cliente eligió <b>Pagar ahora</b>, llegan
+              dirección <Mono>/quiosco</Mono> y todo se maneja desde el apartado <b>Quiosco</b>. Los
+              pedidos entran al tablero marcados <b>Pedido de quiosco</b> y para recoger. Si el cliente eligió <b>Pagar ahora</b>, llegan
               como <b>Pagado en línea</b>; si eligió caja, llegan <b>Sin pagar</b> y se cobran ahí.
             </P>
             <Steps
               title="Montar una tablet nueva"
               steps={[
                 <>
-                  Un administrador activa el quiosco en <b>Cuentas → Autopedido del mostrador</b>{" "}
-                  con una clave de diez caracteres o más. Si ya está activo, usa la que haya.{" "}
-                  <b>Es la clave lo que lo activa</b>: el interruptor de «Contenido → Quiosco» sólo
-                  enciende o apaga la pantalla de espera, y tiene que estar encendido también.
+                  En <b>Quiosco</b>, un administrador pone una clave de diez caracteres o más. Si ya
+                  tiene y nadie la recuerda, <b>Cambiar la clave</b>.
                 </>,
                 <>
-                  En la tablet, abre el navegador y entra a la dirección de la tienda seguida de{" "}
-                  <Mono>/quiosco</Mono>. En <b>Cuentas → Autopedido</b> está la dirección completa
-                  con botones para copiarla o abrirla.
+                  Con la cámara de la tablet, apunta al código que sale en <b>Quiosco</b>, o escribe
+                  la dirección que está al lado.
                 </>,
                 <>
-                  Elige la <b>sede</b>, ponle un <b>nombre</b> a la pantalla («Barra norte») para
-                  reconocerla luego, y escribe la clave.
+                  Elige la <b>sede</b>, ponle un <b>nombre</b> a la tablet («Barra norte») y escribe
+                  la clave. Si en esa tablet ya entró un administrador, no la pide; al activarla se
+                  cierra su cuenta ahí, para que un cliente no entre al tablero.
                 </>,
                 <>
                   Listo: queda desbloqueada tres meses. Deja el navegador en pantalla completa y,
@@ -732,7 +727,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               ]}
             />
             <Grid>
-              <Card title="Gestionarlo desde Cuentas">
+              <Card title="Manejarlo">
                 <Ul>
                   <li>
                     Cada pantalla conectada aparece con su nombre, cuándo se conectó y su último
@@ -740,19 +735,20 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                     ejemplo).
                   </li>
                   <li>
-                    <b>Cambiar</b> la clave no desconecta las pantallas ya montadas; sólo afecta a
-                    las nuevas.
+                    <b>Probar el quiosco</b> lo abre como lo ve un cliente, sin clave y sin mandar
+                    pedidos.
                   </li>
                   <li>
-                    <b>Apagar</b> desconecta todas y la tablet muestra que no está disponible.
+                    <b>Pausar</b> hace que las tablets digan «Pide directamente en la barra», sin
+                    desconectarlas. Para cerrar una, toca su candado y escribe la clave.
                   </li>
                 </Ul>
               </Card>
               <Card title="Lo que ve el cliente">
                 <P small>
-                  La tablet arranca en la <b>pantalla de espera</b>, con el video y el texto que se
-                  editan en <b>Contenido → Quiosco</b>. Al tocarla salen las cajas de productos
-                  configuradas ahí. El cliente arma su pedido, escribe su nombre y elige cómo paga;
+                  La tablet arranca en la <b>pantalla de espera</b>. Al tocarla salen los botones, y cada
+                  uno abre sus productos. Todo eso se cambia en <b>Quiosco</b>, tocando el dibujo de
+                  la tablet; un botón sin productos no se le muestra al cliente. El cliente arma su pedido, escribe su nombre y elige cómo paga;
                   el pedido llega al tablero sin teléfono, así que se le llama por nombre. Al
                   terminar, la tablet vuelve sola a la espera; si alguien lo deja a medias, el botón
                   <b>Volver</b> también la devuelve.
@@ -761,7 +757,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             </Grid>
             <Card title="«Pagar ahora» en la tablet">
               <P small>
-                Si está activo en <b>Contenido → Quiosco</b> (y la pasarela configurada), el
+                Si está marcado en <b>Quiosco</b>, en la pantalla de pago (y la pasarela configurada), el
                 cliente puede pagar sin pasar por caja. Como la tablet es de la tienda, lo primero
                 que se le ofrece es un <b>código QR</b>: lo escanea con su celular y paga allí con
                 Nequi, tarjeta o PSE; la tablet se entera sola y enseña el número. También puede
@@ -971,15 +967,14 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 tiene que ser el enlace directo a la imagen (termina en .jpg, .png, .webp), no la
                 página que la contiene.
               </Faq>
-              <Faq q="El quiosco dice que «todavía no tiene clave» aunque lo encendí">
-                Lo que encendiste fue la pantalla de espera, en Contenido → Quiosco. Activarlo es
-                ponerle una <b>clave</b> en <b>Cuentas → Autopedido del mostrador</b> (sólo un
+              <Faq q="El quiosco dice que le falta la clave">
+                Todavía no se ha puesto, o alguien la quitó. Se pone en <b>Quiosco</b>, paso 1 (sólo un
                 administrador). Con la clave puesta y la pantalla encendida, la tablet ya deja
                 conectarse.
               </Faq>
               <Faq q="El quiosco pide la clave otra vez">
                 La conexión de una tablet dura tres meses, o hasta que alguien la desconecte o apague
-                el quiosco desde Cuentas. Vuelve a escribir la clave; si no la tienes, pídesela a un
+                la tablet desde Quiosco. Vuelve a escribir la clave; si no la tienes, pídesela a un
                 administrador.
               </Faq>
               <Faq q="Olvidé mi contraseña">

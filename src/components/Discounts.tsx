@@ -5,8 +5,8 @@ import Link from "next/link";
 import ProductCard from "./ProductCard";
 import { useSite } from "./SiteProvider";
 import { useStamp } from "./useStamp";
-import { sizesFor } from "@/lib/cart";
-import { discountFor, type Discount } from "@/lib/discounts";
+import { sizesFor, productDiscount, sizeNames } from "@/lib/cart";
+import type { Discount } from "@/lib/discounts";
 import type { Product } from "@/lib/content";
 import { categoryHref, ON_SALE } from "@/lib/routes";
 
@@ -39,7 +39,7 @@ export default function Discounts() {
         (p) =>
           !p.soldOut &&
           sizesFor(p, site).length > 0 &&
-          discountFor(p.id, site.discounts)?.id === discount.id,
+          productDiscount(p, site)?.discount.id === discount.id,
       ),
     }))
     .filter((g) => g.products.length > 0);
@@ -69,6 +69,7 @@ function Group({
   const row = useRef<HTMLDivElement>(null);
   useStamp(row);
   const n = products.length;
+  const only = useSite().sizes.filter((s) => discount.sizeIds?.includes(s.id));
 
   return (
     <article className="grid gap-5 lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)] lg:gap-6">
@@ -91,8 +92,9 @@ function Group({
         </h2>
         <p className="mt-2 max-w-[34ch] leading-snug">
           {n === 1 ? "En una bebida" : `En ${n} bebidas`}
+          {only.length > 0 ? `, sólo en ${sizeNames(only)}` : ""}
           {discount.withExtras
-            ? " y en los adicionales que les pongas."
+            ? ". También bajan los adicionales que les pongas."
             : ". Los adicionales van a su precio normal."}
         </p>
         {n > SHOWN_PC ? (

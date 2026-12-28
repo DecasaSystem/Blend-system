@@ -50,14 +50,15 @@ try {
   if (!(await admin.getByText("Contenido original").isVisible())) {
     await restaurar(admin);
     await admin.getByText("Contenido original").waitFor({ timeout: 15000 });
-    await admin.getByRole("button", { name: "Carrusel", exact: true }).click();
   }
+  await admin.goto(`${URL}/equipo?ver=contenido`, { waitUntil: "networkidle" });
   check("el editor abre desde la barra", await admin.getByText("Contenido original").isVisible());
 
   const publish = admin.getByRole("button", { name: "Publicar" });
   check("Publicar arranca deshabilitado", await publish.isDisabled());
 
-  // --- Editar el carrusel ---
+  // --- Editar el carrusel: se entra tocándolo en el dibujo de la tienda ---
+  await admin.getByRole("button", { name: "Carrusel", exact: true }).click();
   const slide = admin.locator("details").first();
   await slide.locator("summary").click();
   await admin.waitForTimeout(300);
@@ -80,10 +81,8 @@ try {
   await chico.fill("21500");
   await product.getByLabel("Nombre", { exact: true }).fill("Mango Insistente");
 
-  const second = admin.locator("details").filter({ hasText: "Verde Que Te Quiero" }).first();
-  await second.locator("summary").click();
-  await admin.waitForTimeout(300);
-  await second.getByRole("button", { name: /Agotado/ }).click();
+  // Agotar algo es un toque en su fila, sin abrirla.
+  await admin.getByRole("button", { name: "Agotado: Verde Que Te Quiero" }).click();
 
   await publish.click();
   await admin.waitForTimeout(2500);

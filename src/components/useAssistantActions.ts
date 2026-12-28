@@ -4,7 +4,7 @@ import { useCallback, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
-import { defaultOptions, firstSizeId, offerPriceOf, priceOf, salePrice, sizePrice } from "@/lib/cart";
+import { dayPrice, defaultOptions, firstSizeId, priceOf, salePrice, sizePrice } from "@/lib/cart";
 import type { AssistantAction } from "@/lib/assistant";
 import { isShopPath, sectionHref, sectionPath } from "@/lib/routes";
 
@@ -81,13 +81,14 @@ export function useAssistantActions() {
           const options = defaultOptions(builderBases[0]?.name ?? "", sizeId);
           // Si es la del día y quedan, va con su precio, como desde la tarjeta.
           const offer = dailyIds.includes(p.id) ? dailyOffer[p.id] : null;
-          if (offer && offer.left > 0) {
+          const today = dayPrice(p, offer, sizeId, site);
+          if (offer && offer.left > 0 && today !== null) {
             add({
               productId: p.id,
               keySuffix: "dia",
               name: p.name,
               color: p.color,
-              basePrice: offerPriceOf(p, offer.price, sizeId, site),
+              basePrice: today,
               listPrice: priceOf(p, sizeId, site),
               offerLabel: "Precio del día",
               maxQty: offer.left,

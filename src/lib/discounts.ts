@@ -17,6 +17,8 @@ export type Discount = {
   /** ¿Rebaja también los adicionales que se le pongan a la bebida? */
   withExtras: boolean;
   productIds: string[];
+  /** En qué tamaños del vaso rebaja. Vacío: en todos, también los que se creen. */
+  sizeIds: string[];
   active: boolean;
 };
 
@@ -38,15 +40,21 @@ export function cut(price: number, percent: number) {
 }
 
 /**
- * El descuento que le toca a una bebida, o null.
+ * El descuento que le toca a una bebida en un tamaño, o null.
  *
  * No se suman: si está en varios prendidos gana el de mayor porcentaje, y a
  * igual porcentaje el que también cubre los adicionales.
  */
-export function discountFor(productId: string, discounts: Discount[]): Discount | null {
+export function discountFor(
+  productId: string,
+  sizeId: string,
+  discounts: Discount[],
+): Discount | null {
   let best: Discount | null = null;
   for (const d of discounts) {
     if (!d.active || !d.productIds.includes(productId)) continue;
+    // `?.`: el contenido en caché de antes de este cambio no trae la lista.
+    if (d.sizeIds?.length && !d.sizeIds.includes(sizeId)) continue;
     if (
       !best ||
       d.percent > best.percent ||

@@ -6,17 +6,28 @@ import { useRouter } from "next/navigation";
 import Logo from "../Logo";
 import VesselArt from "../VesselArt";
 import ProductSheet from "../ProductSheet";
+import KioskExit from "./KioskExit";
 import KioskIdle from "./KioskIdle";
 import KioskHome from "./KioskHome";
 import KioskPay from "./KioskPay";
 import { useCart } from "../CartProvider";
 import { useSite } from "../SiteProvider";
-import { describe, defaultOptions, firstSizeId, money, saleFrom, salePrice, sizesFor } from "@/lib/cart";
+import {
+  dayDeal,
+  describe,
+  defaultOptions,
+  firstSizeId,
+  money,
+  productDiscount,
+  saleFrom,
+  salePrice,
+  sizesFor,
+} from "@/lib/cart";
 import DiscountTag from "../DiscountTag";
-import { lockKiosk, placeKioskOrder, startKioskPayment } from "@/actions/kiosk";
+import { placeKioskOrder, startKioskPayment } from "@/actions/kiosk";
 import type { ReturnState } from "@/lib/settle-payment";
 import type { KioskConfig } from "@/lib/content";
-import { KIOSK_FLAT } from "@/lib/content";
+import { kioskProducts } from "@/lib/kiosk-menu";
 
 /**
  * Autopedido del mostrador.
@@ -68,6 +79,7 @@ export default function KioskOrder({
   kiosk,
   pagosEnLinea = false,
   vuelta = null,
+  prueba = false,
 }: {
   tienda: string;
   etiqueta: string;
@@ -76,6 +88,8 @@ export default function KioskOrder({
   pagosEnLinea?: boolean;
   /** La tablet acaba de volver de Bold con este pedido en este estado. */
   vuelta?: { id: string; state: ReturnState; total: number } | null;
+  /** El equipo lo está mirando: se recorre entero, pero no manda nada. */
+  prueba?: boolean;
 }) {
   const router = useRouter();
   const site = useSite();
@@ -106,38 +120,12 @@ export default function KioskOrder({
 
   const activa = kiosk.categories.find((c) => c.id === caja);
 
-  const productos = useMemo(() => {
-    if (!activa) return [];
-    // Batidos del día: los tres publicados, con su precio de oferta.
-    if (activa.useDaily) {
-      return site.dailyIds
-        .map((id) => site.products.find((p) => p.id === id))
-        .filter((p) => p !== undefined);
-    }
-    // Lo elegido en el editor gana: si la sub-categoría tiene selección,
-    // salen esos; si no, todo lo de esa categoría del menú.
-    const elegidos = (key: string) => {
-      const ids = activa.productsByCategory[key] ?? [];
-      if (ids.length === 0) {
-        return site.products.filter((p) => p.category === key);
-      }
-      return ids
-        .map((id) => site.products.find((p) => p.id === id))
-        .filter((p) => p !== undefined);
-    };
-    // Caja plana (Crispetas, Batidos del día): una sola lista elegida.
-    if (activa.categoryIds.length === 0) {
-      const ids = activa.productsByCategory[KIOSK_FLAT] ?? [];
-      return ids
-        .map((id) => site.products.find((p) => p.id === id))
-        .filter((p) => p !== undefined);
-    }
-    // Caja con sub-categorías (Batidos, Combos).
-    if (cat === "todo") {
-      return activa.categoryIds.flatMap((key) => elegidos(key));
-    }
-    return elegidos(cat);
-  }, [activa, cat, site.products, site.dailyIds]);
+  const productos = useMemo(
+    () => (activa ? kioskProducts(activa, site, cat) : []),
+    [activa, cat, site],
+  );
+  // Un botón sin nada adentro no se le enseña al cliente.
+  const cajas = kiosk.categories.filter((c) => kioskProducts(c, site).length > 0);
 
   // Sub-categorías dentro de la caja (sólo si la caja agrupa varias).
   const subcats = useMemo(() => {
@@ -172,6 +160,23 @@ export default function KioskOrder({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // En la pantalla de espera se trae lo último cada minuto: precios, agotados,
+  // la pausa o que la desconectaran. Se pregunta antes si hay red, porque un
+  // refresco sin conexión dejaría la tablet en la página de error del navegador.
+  const enEspera = paso === "idle" && !listo;
+  useEffect(() => {
+    if (!enEspera) return;
+    const alDia = () =>
+      fetch("/robots.txt", { cache: "no-store" })
+        .then((r) => {
+          if (r.ok) router.refresh();
+        })
+        .catch(() => {});
+    alDia();
+    const t = setInterval(alDia, 60000);
+    return () => clearInterval(t);
+  }, [enEspera, router]);
+
   // Cuenta atrás de la pantalla de "listo", para dejarla libre al siguiente.
   useEffect(() => {
     if (!listo) return;
@@ -204,6 +209,13 @@ export default function KioskOrder({
 
   const enviar = () => {
     setError(null);
+    if (prueba) {
+      clear();
+      setPagado(pago === "online");
+      setCuenta(VOLVER_EN);
+      setListo("B-123");
+      return;
+    }
     empezar(async () => {
       // Recoger no lleva domicilio, así que el total es el subtotal.
       if (pago === "online") {
@@ -234,16 +246,24 @@ export default function KioskOrder({
 
   /* ---------------- Espera ---------------- */
   if (paso === "idle" && !listo) {
-    return <KioskIdle kiosk={kiosk} tienda={tienda} onTocar={() => setPaso("home")} />;
+    return (
+      <KioskIdle
+        kiosk={kiosk}
+        tienda={tienda}
+        salida={prueba ? null : <KioskExit dark />}
+        onTocar={() => setPaso("home")}
+      />
+    );
   }
 
   /* ---------------- Cajas ---------------- */
   if (paso === "home" && !listo) {
     return (
       <KioskHome
-        cajas={kiosk.categories}
+        cajas={cajas}
         tienda={tienda}
         etiqueta={etiqueta}
+        salida={prueba ? null : <KioskExit />}
         onVolver={() => setPaso("idle")}
         onElegir={(id) => {
           setCaja(id);
@@ -306,6 +326,11 @@ export default function KioskOrder({
               ? "Pago recibido. Te llamamos por tu nombre cuando esté listo."
               : "Pasa a la barra a pagar y te lo preparamos."}
           </p>
+          {prueba ? (
+            <p className="mx-auto mt-4 w-fit rounded-full bg-pulp px-4 py-2 font-medium text-ink">
+              Era una prueba: este pedido no existe.
+            </p>
+          ) : null}
 
           <button type="button" onClick={reiniciar} className="btn btn-mango mt-10">
             Pedir otra cosa
@@ -320,7 +345,7 @@ export default function KioskOrder({
   if (paso === "confirmar") {
     return (
       <main className="min-h-svh bg-paper">
-        <Barra tienda={tienda} etiqueta={etiqueta} onSalir={() => router.refresh()} />
+        <Barra tienda={tienda} etiqueta={etiqueta} salida={prueba ? null : <KioskExit />} />
 
         <div className="mx-auto max-w-2xl px-5 py-8">
           <h1 className="u-display text-[clamp(2.2rem,6vw,3.4rem)]">
@@ -450,7 +475,7 @@ export default function KioskOrder({
   /* ---------------- Menú ---------------- */
   return (
     <main className="min-h-svh bg-paper pb-32">
-      <Barra tienda={tienda} etiqueta={etiqueta} onSalir={() => router.refresh()} />
+      <Barra tienda={tienda} etiqueta={etiqueta} salida={prueba ? null : <KioskExit />} />
 
       <div className="mx-auto max-w-6xl px-5 py-6">
         <button
@@ -492,21 +517,33 @@ export default function KioskOrder({
 
         <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {productos.map((p) => {
-            const sale = saleFrom(p, site);
+            // En el botón del día va su precio de oferta, igual que en la tienda.
+            const offer = activa?.useDaily ? site.dailyOffer[p.id] : undefined;
+            const deal = offer && offer.left > 0 ? dayDeal(p, offer, site) : null;
+            const promo = deal ? null : productDiscount(p, site);
+            const sale = deal
+              ? { price: deal.first.price, list: deal.first.list, discount: null }
+              : saleFrom(p, site);
+            const cheaper = sale.price < sale.list;
+            const many = deal ? deal.sizes.length > 1 : sizesFor(p, site).length > 1;
+            const only = promo?.partial ? promo.sizes[0] : undefined;
+            const choose =
+              Boolean(only) && !promo!.sizes.some((s) => s.id === firstSizeId(p, site));
+            const open = () => openSheet(p, { offer: deal?.line, size: only?.id });
             return (
             <article
               key={p.id}
               className={`card-ink flex flex-col p-4 ${p.soldOut ? "opacity-50" : ""}`}
             >
-              {sale.discount ? (
-                <div className="absolute left-3 top-3 z-10">
-                  <DiscountTag discount={sale.discount} />
+              {promo ? (
+                <div className="absolute left-3 top-3 z-10 max-w-[calc(100%-1.5rem)]">
+                  <DiscountTag discount={promo.discount} only={promo.partial ? promo.sizes : undefined} />
                 </div>
               ) : null}
               <button
                 type="button"
                 disabled={p.soldOut}
-                onClick={() => openSheet(p)}
+                onClick={open}
                 className="flex flex-1 flex-col text-left disabled:cursor-not-allowed"
                 aria-label={`Elegir ${p.name}`}
               >
@@ -527,10 +564,10 @@ export default function KioskOrder({
                   {p.tagline}
                 </p>
                 <span className="u-price mt-3 text-lg">
-                  {sizesFor(p, site).length > 1 || sale.discount ? (
-                    <span className="u-mono block text-[0.6rem] leading-none text-ink/40">
-                      {sizesFor(p, site).length > 1 ? "desde " : null}
-                      {sale.discount ? (
+                  {many || cheaper || deal ? (
+                    <span className="u-mono block text-[0.7rem] leading-none text-ink/60">
+                      {deal ? `${deal.first.size.volume} ` : many ? "desde " : null}
+                      {cheaper ? (
                         <s className="tracking-normal text-ink/55">{money(sale.list)}</s>
                       ) : null}
                     </span>
@@ -543,6 +580,16 @@ export default function KioskOrder({
                 type="button"
                 disabled={p.soldOut}
                 onClick={() => {
+                  if (choose) return open();
+                  if (deal) {
+                    return add({
+                      ...deal.line,
+                      productId: p.id,
+                      name: p.name,
+                      color: p.color,
+                      options: defaultOptions(site.builderBases[0]?.name ?? "", deal.first.size.id),
+                    });
+                  }
                   // El primer tamaño en que se vende esta bebida (los que no
                   // tienen precio en su categoría no se ofrecen).
                   const size = firstSizeId(p, site);
@@ -556,7 +603,7 @@ export default function KioskOrder({
                 }}
                 className="btn btn-mango mt-4 w-full py-4 disabled:bg-ink/20 disabled:text-ink/40"
               >
-                {p.soldOut ? "Agotado" : "Agregar"}
+                {p.soldOut ? "Agotado" : choose ? "Elegir tamaño" : "Agregar"}
               </button>
             </article>
             );
@@ -611,105 +658,23 @@ export default function KioskOrder({
 function Barra({
   tienda,
   etiqueta,
-  onSalir,
+  salida,
 }: {
   tienda: string;
   etiqueta: string;
-  onSalir: () => void;
+  salida: React.ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b-[1.5px] border-ink bg-paper/95 backdrop-blur">
+    <header className="sticky top-[var(--kiosk-top,0px)] z-30 border-b-[1.5px] border-ink bg-paper/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-5 py-3">
         <Logo size={28} />
         <span className="u-display text-2xl">BLEND</span>
         <span className="u-mono ml-auto text-ink/40">
           {tienda} · {etiqueta}
         </span>
-        <Candado onSalir={onSalir} />
+        {salida}
       </div>
     </header>
-  );
-}
-
-/**
- * Salir de la pantalla pide la clave.
- *
- * Sin eso, cualquier cliente podría cerrar el quiosco por curiosidad y dejar
- * la tienda sin autopedido hasta que alguien se diera cuenta.
- */
-function Candado({ onSalir }: { onSalir: () => void }) {
-  const [abierto, setAbierto] = useState(false);
-  const [clave, setClave] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [pendiente, empezar] = useTransition();
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setAbierto(true)}
-        aria-label="Cerrar la pantalla de autopedido"
-        className="u-mono grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/15 text-ink/30"
-      >
-        <svg width="14" height="14" viewBox="0 0 14 16" aria-hidden="true">
-          <path
-            d="M3 7V4.5a4 4 0 0 1 8 0V7M2 7h10v7H2z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-
-      {abierto ? (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-ink/60 px-6">
-          <div className="w-full max-w-sm rounded-[26px] border-[1.5px] border-ink bg-paper p-6">
-            <h2 className="u-display text-2xl">Cerrar el autopedido</h2>
-            <p className="mt-2 text-ink/62">Hace falta la clave del quiosco.</p>
-            <input
-              type="password"
-              value={clave}
-              autoFocus
-              onChange={(e) => setClave(e.target.value)}
-              className="input mt-4 rounded-2xl"
-            />
-            {error ? <p className="u-mono mt-2 text-mango-deep">{error}</p> : null}
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                disabled={pendiente}
-                onClick={() =>
-                  empezar(async () => {
-                    const res = await lockKiosk(clave);
-                    if ("error" in res) {
-                      setError(res.error);
-                      setClave("");
-                      return;
-                    }
-                    onSalir();
-                  })
-                }
-                className="btn btn-sm btn-mango flex-1"
-              >
-                Cerrar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAbierto(false);
-                  setClave("");
-                  setError(null);
-                }}
-                className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/25 px-4 text-ink/60"
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-    </>
   );
 }
 
