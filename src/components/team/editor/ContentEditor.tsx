@@ -70,6 +70,7 @@ export default function ContentEditor({
   part,
   active,
   onPart,
+  canRestore,
   onDirty,
 }: {
   /** La parte que pide la dirección; sin ninguna, el dibujo de la tienda. */
@@ -77,6 +78,8 @@ export default function ContentEditor({
   /** Si «Contenido» es lo que se está viendo. Oculto, se queda como estaba. */
   active: boolean;
   onPart: (part: PartId | null) => void;
+  /** «Restaurar» borra todo lo publicado: sólo se le enseña a un administrador. */
+  canRestore: boolean;
   /** Avisa si hay cambios sin publicar, para marcarlo en la navegación. */
   onDirty?: (dirty: boolean) => void;
 }) {
@@ -216,7 +219,11 @@ export default function ContentEditor({
     setError(null);
     startTransition(async () => {
       try {
-        await resetSiteContent();
+        const res = await resetSiteContent();
+        if ("error" in res) {
+          setError(res.error);
+          return;
+        }
         const base = defaultSite();
         setDraft(base);
         setSaved(base);
@@ -1392,7 +1399,7 @@ export default function ContentEditor({
             </Panel>
 
             {/* Lejos de «Publicar»: borra todo lo publicado y no se deshace. */}
-            {customized || dirty ? (
+            {canRestore && (customized || dirty) ? (
               <Panel title="Volver al contenido original">
                 <p className="max-w-prose leading-relaxed text-ink/70">
                   Borra <b>todo</b> lo que se haya publicado (textos, precios, fotos y productos) y

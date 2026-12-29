@@ -217,6 +217,7 @@ export default function OrderBoard({
               part={part}
               active={view === "contenido"}
               onPart={openPart}
+              canRestore={user.role === "admin"}
               onDirty={setDraft}
             />
           </div>

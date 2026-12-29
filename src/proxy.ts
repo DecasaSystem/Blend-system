@@ -59,6 +59,11 @@ export function proxy(request: NextRequest) {
     }
     return NextResponse.next();
   }
+  // Recuperar la contraseña: quien la olvidó no tiene sesión, y quien entra con
+  // Google puede querer crear una teniendo la suya abierta.
+  if (pathname === "/cuenta/recuperar" || pathname === "/cuenta/nueva-clave") {
+    return NextResponse.next();
+  }
   if (pathname === "/cuenta" || pathname.startsWith("/cuenta/")) {
     if (!hasCustomer) {
       const url = new URL("/cuenta/entrar", request.url);

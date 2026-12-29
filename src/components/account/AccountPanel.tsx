@@ -11,6 +11,7 @@ import { useSite } from "../SiteProvider";
 import InstallApp from "../InstallApp";
 import PushToggle from "../PushToggle";
 import OrderTracker from "./OrderTracker";
+import PasswordSection from "./PasswordSection";
 import type { Customer } from "@/lib/customer-session";
 
 /** Mientras haya un pedido vivo, la página se vuelve a pedir sola cada tanto. */
@@ -33,15 +34,20 @@ export default function AccountPanel({
   orders,
   addresses,
   stamps,
+  hasPassword,
+  canRecover,
 }: {
   customer: Customer;
   orders: Order[];
   addresses: Address[];
   stamps: { delivered: number; toward: number };
+  hasPassword: boolean;
+  canRecover: boolean;
 }) {
   const { stores, rewards, sizes } = useSite();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState(false);
   const [state, action] = useActionState<AccountState, FormData>(async (prev, data) => {
     const res = await addAddress(prev, data);
     if (!res.error) setAdding(false);
@@ -50,16 +56,16 @@ export default function AccountPanel({
   const [, startTransition] = useTransition();
 
   // Con un pedido en marcha, refrescar para que «Listo» o «En camino» (y el
-  // mapa) aparezcan sin recargar. No mientras escribe una dirección: el
-  // refresco le vaciaría el formulario.
+  // mapa) aparezcan sin recargar. No mientras escribe una dirección o una
+  // contraseña: el refresco le vaciaría el formulario.
   const hasActive = orders.some(isActive);
   useEffect(() => {
-    if (!hasActive || adding) return;
+    if (!hasActive || adding || changing) return;
     const t = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
     }, ACTIVE_REFRESH_MS);
     return () => clearInterval(t);
-  }, [hasActive, adding, router]);
+  }, [hasActive, adding, changing, router]);
 
   const goal = Math.max(2, rewards.stamps);
   const colors = ["#FF6A1A", "#7B3FF2", "#8FD14F", "#FFD166", "#F2557A", "#6FA82E"];
@@ -286,6 +292,13 @@ export default function AccountPanel({
           </ul>
         )}
       </section>
+
+      <PasswordSection
+        hasPassword={hasPassword}
+        canRecover={canRecover}
+        open={changing}
+        onOpen={setChanging}
+      />
 
       <div className="rule my-8" />
 

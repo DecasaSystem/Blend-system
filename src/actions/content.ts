@@ -132,8 +132,12 @@ export async function saveKioskConfig(
   return { ok: true };
 }
 
-export async function resetSiteContent() {
-  await requireStaff();
+/** Borra todo lo publicado y no se deshace: sólo un administrador. */
+export async function resetSiteContent(): Promise<{ ok: true } | { error: string }> {
+  const user = await requireStaff();
+  if (user.role !== "admin") {
+    return { error: "Sólo un administrador puede restaurar el contenido." };
+  }
   await db.delete(siteContent).where(eq(siteContent.id, SITE_ROW_ID));
   updateTag(SITE_TAG);
   revalidatePath("/", "layout");

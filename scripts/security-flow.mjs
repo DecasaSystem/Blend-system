@@ -10,7 +10,8 @@
  *
  *   (con NEXT_PUBLIC_VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY de prueba, para los avisos)
  *   DATABASE_URL=postgres://…@127.0.0.1:5544/blend BOLD_API_KEY=x BOLD_SECRET_KEY= \
- *   BOLD_API_BASE=http://127.0.0.1:4010 npm run build && npx next start -p 3100
+ *   BOLD_API_BASE=http://127.0.0.1:4010 RESEND_API_KEY=x RESEND_API_BASE=http://127.0.0.1:4010 \
+ *   NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3100 npm run build && npx next start -p 3100
  *   node scripts/security-flow.mjs http://127.0.0.1:3100
  */
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -35,6 +36,8 @@ function check(name, ok, extra = "") {
 /* ---------------------------- API de Bold falsa --------------------------- */
 
 const links = new Map();
+/** Correos que la tienda quiso mandar (el mismo servidor hace de Resend). */
+const mails = [];
 const stub = createServer((req, res) => {
   res.setHeader("content-type", "application/json");
   let raw = "";
@@ -42,6 +45,11 @@ const stub = createServer((req, res) => {
   req.on("end", () => {
     if (req.method === "POST") {
       const b = JSON.parse(raw);
+      if (req.url === "/emails") {
+        mails.push(b);
+        res.end('{"id":"x"}');
+        return;
+      }
       const id = `LNK_${randomUUID().slice(0, 8)}`;
       links.set(id, { id, status: "ACTIVE", total: b.amount.total_amount });
       res.end(JSON.stringify({ payload: { payment_link: id, url: `https://checkout.bold.co/${id}` } }));
@@ -110,6 +118,21 @@ async function call(name, args, { cookie = "", ip = newIp(), origin } = {}) {
     redirect: res.headers.get("x-action-redirect"),
     cookies: res.headers.getSetCookie(),
   };
+}
+
+// ¿Es el servidor de esta misma compilación? Otro no reconocería las acciones: la
+// prueba daría «ok» sin probar nada, y atacaría una tienda que no es la suya.
+{
+  const { id, path } = ACTIONS.get("orders.placeOrder");
+  const res = await fetch(URL_BASE + path, {
+    method: "POST",
+    headers: { "Next-Action": id, "Content-Type": "text/plain;charset=UTF-8", Origin: URL_BASE },
+    body: JSON.stringify([{ lines: [] }]),
+  }).catch(() => null);
+  if (!res || res.headers.get("x-nextjs-action-not-found")) {
+    console.error(`En ${URL_BASE} no responde el servidor de esta compilación.`);
+    process.exit(2);
+  }
 }
 
 const sha = (t) => createHash("sha256").update(t).digest("hex");
@@ -371,6 +394,15 @@ try {
     await run("cliente de la tienda", customer.cookie, [...PRIVATE, ...ADMIN]);
     await run("repartidor", courier.cookie, [...PRIVATE, ...ADMIN]);
     await run("barra, acciones de administrador", barra.cookie, ADMIN);
+    // La barra publica, pero no borra todo lo publicado; un administrador, sí.
+    const current = (await call("content.loadSiteContent", [], { cookie: barra.cookie })).value;
+    const pub = await call("content.saveSiteContent", [current], { cookie: barra.cookie });
+    const rows = async () => (await sql`select 1 from site_content`).length;
+    check("la barra sigue pudiendo publicar", Boolean(pub.value?.ok) && (await rows()) === 1, pub.text);
+    const wipe = await call("content.resetSiteContent", [], { cookie: barra.cookie });
+    check("la barra no puede restaurar el contenido", Boolean(wipe.value?.error) && (await rows()) === 1, wipe.text);
+    const reset = await call("content.resetSiteContent", [], { cookie: admin.cookie });
+    check("un administrador sí", Boolean(reset.value?.ok) && (await rows()) === 0, reset.text);
     const [b] = await sql`select role from users where id = ${barra.id}`;
     check("barra no se asciende a administrador", b.role === "barra");
 
@@ -519,6 +551,88 @@ try {
     check("probar muchos correos desde una IP se frena", await guess("account.signIn", (i) => `c${i}@blend.test`, newIp()));
   }
 
+  section("Recuperar y cambiar la contraseña");
+  {
+    const send = async (name, fields, { ip = newIp(), cookie = "", host } = {}) => {
+      const a = ACTIONS.get(name);
+      const f = new FormData();
+      for (const [k, v] of Object.entries(fields)) f.append(`_1_${k}`, v);
+      f.append("0", '[{},"$K1"]');
+      const t = Date.now();
+      const res = await fetch(URL_BASE + a.path, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          "Next-Action": a.id, Accept: "text/x-component", Origin: host ? `https://${host}` : URL_BASE,
+          "X-Forwarded-For": ip, Cookie: cookie || (a.path === "/cuenta" ? "blend_customer=inventada" : ""),
+          ...(host ? { "X-Forwarded-Host": host } : {}),
+        },
+        body: f,
+      });
+      const text = await res.text();
+      return { text, ms: Date.now() - t, redirect: res.headers.get("x-action-redirect"), cookies: res.headers.getSetCookie(), answer: text.split("\n").find((l) => /^1:/.test(l)) };
+    };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const ask = async (email, opts) => {
+      mails.length = 0;
+      const r = await send("password.requestPasswordReset", { email }, opts);
+      for (let i = 0; i < 20 && !mails.length; i++) await wait(100);
+      return { ...r, mail: mails[0], token: mails[0]?.text.match(/#([\w-]+)/)?.[1] };
+    };
+    const hashOf = async (id) => (await sql`select password_hash h from customers where id = ${id}`)[0].h;
+    const victim = await shopper("olvida");
+
+    const yes = await ask(victim.email);
+    const no = await ask(`nadie-${randomUUID().slice(0, 6)}@blend.test`);
+    check("pedir el enlace manda un correo a la dueña", yes.mail?.to[0] === victim.email && Boolean(yes.token), yes.text);
+    check("no delata si un correo tiene cuenta", yes.answer === no.answer && !no.mail, `${yes.answer} / ${no.answer}`);
+    check("la respuesta no trae el código", !yes.text.includes(yes.token));
+    check("en la base no se guarda el código", (await sql`select 1 from password_resets where id = ${yes.token}`).length === 0 && (await sql`select 1 from password_resets where id = ${sha(yes.token)}`).length === 1);
+
+    const poisoned = await ask(victim.email, { host: "malo.test" });
+    check("una cabecera Host falsa no cambia el enlace", !JSON.stringify(poisoned.mail ?? "").includes("malo.test"), poisoned.mail?.text);
+
+    const before = await hashOf(victim.id);
+    for (const token of ["", "x".repeat(43), sha(yes.token), "' or 1=1 --"]) {
+      const r = await send("password.resetPassword", { token, password: "clave-del-atacante" });
+      check(`un código inventado no sirve (${JSON.stringify(token.slice(0, 12))})`, !r.redirect && (await hashOf(victim.id)) === before, r.text);
+    }
+    await sql`update password_resets set expires_at = now() - interval '1 second' where id = ${sha(yes.token)}`;
+    await send("password.resetPassword", { token: yes.token, password: "una-clave-nueva" });
+    check("un enlace vencido no sirve", (await hashOf(victim.id)) === before);
+
+    const other = (await ask(victim.email)).token;
+    const fresh = (await ask(victim.email)).token;
+    await sql`insert into push_subscriptions (id, endpoint, p256dh, auth, customer_id) values (${randomUUID()}, 'https://fcm.googleapis.com/x', 'a', 'b', ${victim.id})`;
+    const race = await Promise.all([1, 2, 3].map((i) => send("password.resetPassword", { token: fresh, password: `una-clave-nueva-${i}` })));
+    check("usado tres veces a la vez, entra una", race.filter((r) => r.redirect).length === 1, race.map((r) => r.redirect).join());
+    const after = await hashOf(victim.id);
+    await send("password.resetPassword", { token: other, password: "otra-clave-mas" });
+    check("al usar un enlace, los demás se anulan", (await hashOf(victim.id)) === after);
+    const old = await call("account.myOrders", [], { cookie: victim.cookie });
+    const sess = await sql`select id from customer_sessions where customer_id = ${victim.id}`;
+    check("recuperarla cierra las sesiones de antes", sess.length === 1, `${sess.length} ${old.status}`);
+    check("y corta los avisos a los aparatos de antes", (await sql`select 1 from push_subscriptions where customer_id = ${victim.id}`).length === 0);
+
+    const bomb = `bomba-${randomUUID().slice(0, 6)}@blend.test`;
+    let sent = 0;
+    for (let i = 0; i < 8; i++) if (/"done":true/.test((await send("password.requestPasswordReset", { email: bomb })).text)) sent++;
+    check("no se puede bombardear un correo con enlaces", sent <= 4, sent);
+
+    const thief = await shopper("ladron");
+    const h0 = await hashOf(thief.id);
+    let stopped = false;
+    for (let i = 0; i < 12; i++) {
+      const r = await send("password.changePassword", { current: `intento-${i}`, password: "clave-del-ladron" }, { cookie: thief.cookie });
+      stopped ||= /Demasiados intentos/.test(r.text);
+    }
+    check("con la sesión robada no se cambia sin la actual, y adivinarla se frena", stopped && (await hashOf(thief.id)) === h0);
+    const anon = await send("password.changePassword", { current: "a", password: "clave-larguisima" });
+    check("sin sesión no se cambia ninguna", !/"done":true/.test(anon.text), anon.text);
+    const open = ["sendResetLink", "redeemReset", "setCustomerPassword", "sendPasswordChanged", "sendMail"].filter((n) => [...ACTIONS.keys()].some((k) => k.endsWith(`.${n}`)));
+    check("las piezas internas no son acciones públicas", open.length === 0, open.join());
+  }
+
   section("Redirecciones, avisos push y fugas");
   {
     for (const next of ["/\\malo.test", "//malo.test", "https://malo.test", "/\t/malo.test", "/%5Cmalo.test"]) {
@@ -553,7 +667,7 @@ try {
   failures++;
   console.log("FALLA (excepción)", err);
 } finally {
-  for (const t of ["rate_limits", "discounts", "push_subscriptions", "orders", "customers", "users", "site_content"]) {
+  for (const t of ["rate_limits", "password_resets", "discounts", "push_subscriptions", "orders", "customers", "users", "site_content"]) {
     await sql`delete from ${sql(t)}`.catch(() => {});
   }
   await sql.end({ timeout: 5 });

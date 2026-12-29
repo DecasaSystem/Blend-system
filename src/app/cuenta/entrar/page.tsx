@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import AuthForm from "@/components/account/AuthForm";
 import { getCustomer } from "@/lib/customer-session";
+import { mailEnabled } from "@/lib/mail";
 import { safeNext } from "@/lib/safe-next";
 
 export const metadata: Metadata = {
@@ -21,6 +22,7 @@ export default async function EntrarPage({
       mode="entrar"
       googleClientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID}
       next={next}
+      canRecover={mailEnabled()}
     />
   );
 }

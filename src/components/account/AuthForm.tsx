@@ -14,12 +14,15 @@ export default function AuthForm({
   mode,
   next,
   googleClientId,
+  canRecover = false,
 }: {
   mode: "entrar" | "registro";
   /** A dónde volver al entrar (lo pone el guardia de rutas). */
   next?: string;
   /** Vacío si no está configurado: entonces sólo hay correo y contraseña. */
   googleClientId?: string;
+  /** Sólo con el correo configurado: sin él no hay cómo mandar el enlace. */
+  canRecover?: boolean;
 }) {
   const isSignUp = mode === "registro";
   const [state, action] = useActionState<AccountState, FormData>(isSignUp ? signUp : signIn, {});
@@ -91,6 +94,15 @@ export default function AuthForm({
           trailing={clave.eye}
         />
 
+        {canRecover ? (
+          <Link
+            href="/cuenta/recuperar"
+            className="-my-1.5 inline-flex min-h-11 items-center justify-self-start font-medium text-ube underline-offset-4 hover:underline"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
+        ) : null}
+
         {state.error ? (
           <p id="account-error" className="u-mono text-mango-deep" role="alert">
             {state.error}
@@ -123,12 +135,13 @@ export default function AuthForm({
   );
 }
 
-function Field({
+export function Field({
   label,
   name,
   type = "text",
   placeholder,
   autoComplete,
+  defaultValue,
   required,
   hint,
   invalid,
@@ -139,6 +152,7 @@ function Field({
   type?: string;
   placeholder?: string;
   autoComplete?: string;
+  defaultValue?: string;
   required?: boolean;
   hint?: string;
   invalid?: boolean;
@@ -155,6 +169,7 @@ function Field({
           type={type}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          defaultValue={defaultValue}
           required={required}
           aria-describedby={invalid ? "account-error" : undefined}
           // `pr-14` sólo cuando hay botón: si no, el texto pasaría por debajo.
@@ -167,7 +182,7 @@ function Field({
   );
 }
 
-function Submit({ label }: { label: string }) {
+export function Submit({ label }: { label: string }) {
   const { pending } = useFormStatus();
   return (
     <button
