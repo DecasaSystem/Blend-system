@@ -30,8 +30,8 @@ export default function KioskExit({ dark = false }: { dark?: boolean }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Cerrar el quiosco"
-        className={`grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] ${
-          dark ? "border-paper/30 text-paper/60" : "border-ink/20 text-ink/50"
+        className={`grid h-12 w-12 shrink-0 place-items-center rounded-full border-[1.5px] ${
+          dark ? "border-paper/40 text-paper/75" : "border-ink/30 text-ink/65"
         }`}
       >
         <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true">

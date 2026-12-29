@@ -233,7 +233,7 @@ export async function kioskPaymentStatus(orderId: string): Promise<{ state: Retu
 }
 
 /**
- * «Mejor pago en caja»: el pedido sale a la barra ya, marcado sin pagar, como
+ * «Mejor pago en la barra»: el pedido sale a la barra ya, marcado sin pagar, como
  * cualquier pedido de mostrador. Sólo si todavía estaba esperando el cobro.
  * Si a pesar de todo el cliente paga el link desde el celular después,
  * `settlePayment` lo anota como pagado para que la barra no cobre dos veces.
@@ -246,7 +246,7 @@ export async function kioskPayAtCounter(
   if (!kiosko) return { error: "Esta pantalla ya no está autorizada." };
   if (!(await esDeEstaPantalla(orderId, kiosko))) return { error: "Ese pedido no es de aquí." };
 
-  await db
+  const moved = await db
     .update(orders)
     .set({
       status: "nuevo",
@@ -254,8 +254,20 @@ export async function kioskPayAtCounter(
       payment: "pendiente",
       paymentMethod: metodo(paymentMethod) ?? null,
     })
-    .where(and(eq(orders.id, orderId), eq(orders.status, "pago")));
-  return { ok: true };
+    .where(and(eq(orders.id, orderId), eq(orders.status, "pago")))
+    .returning({ id: orders.id });
+  if (moved.length > 0) return { ok: true };
+
+  // Un cobro rechazado ya cerró el pedido. Decir que sí le daba al cliente un
+  // número que la barra nunca veía: la tablet tiene que mandarlo de nuevo.
+  const [row] = await db
+    .select({ status: orders.status })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  return row && row.status !== "fallido"
+    ? { ok: true }
+    : { error: "Ese pago ya se cerró. Haz el pedido de nuevo." };
 }
 
 /** El cliente se fue o canceló: el pedido no sale a la barra. */

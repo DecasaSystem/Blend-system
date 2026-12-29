@@ -503,6 +503,11 @@ try {
     await call("kiosk.kioskPayAtCounter", [qr.value?.id, "tarjeta"], { cookie: tablet });
     const caja = await rowOf(qr);
     check("pasarlo a caja lo deja sin pagar", caja?.status === "nuevo" && caja.payment === "pendiente", caja?.payment);
+    // Un cobro rechazado cierra el pedido: decir que sí daría un número que la barra no ve.
+    const lost = await call("kiosk.startKioskPayment", [[line()], "Ana"], { cookie: tablet });
+    await call("kiosk.kioskCancelPayment", [lost.value?.id], { cookie: tablet });
+    const late = await call("kiosk.kioskPayAtCounter", [lost.value?.id, "tarjeta"], { cookie: tablet });
+    check("un pago ya cerrado no pasa a la barra en silencio", Boolean(late.value?.error), late.text);
     const panel = await call("orders.listOrders", [], { cookie: tablet });
     check("la tablet no abre el tablero", panel.failed || Boolean(panel.redirect), panel.text);
     await call("kiosk.disableKiosk", [], { cookie: admin.cookie });

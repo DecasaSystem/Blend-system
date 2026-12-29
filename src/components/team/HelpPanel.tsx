@@ -704,8 +704,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
             <P>
               Una tablet en la barra donde el cliente arma su pedido solo, de pie. Está en la
               dirección <Mono>/quiosco</Mono> y todo se maneja desde el apartado <b>Quiosco</b>. Los
-              pedidos entran al tablero marcados <b>Pedido de quiosco</b> y para recoger. Si el cliente eligió <b>Pagar ahora</b>, llegan
-              como <b>Pagado en línea</b>; si eligió caja, llegan <b>Sin pagar</b> y se cobran ahí.
+              pedidos entran al tablero marcados <b>Pedido de quiosco</b> y para recoger. Si el cliente pagó <b>desde su celular</b>, llegan
+              como <b>Pagado en línea</b>; si eligió pagar en la barra, llegan <b>Sin pagar</b> y se cobran ahí.
             </P>
             <Steps
               title="Montar una tablet nueva"
@@ -749,22 +749,39 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               </Card>
               <Card title="Lo que ve el cliente">
                 <P small>
-                  La tablet arranca en la <b>pantalla de espera</b>. Al tocarla salen los botones, y cada
-                  uno abre sus productos. Todo eso se cambia en <b>Quiosco</b>, tocando el dibujo de
-                  la tablet; un botón sin productos no se le muestra al cliente. El cliente arma su pedido, escribe su nombre y elige cómo paga;
-                  el pedido llega al tablero sin teléfono, así que se le llama por nombre. Al
-                  terminar, la tablet vuelve sola a la espera; si alguien lo deja a medias, el botón
-                  <b>Volver</b> también la devuelve.
+                  Son cuatro pasos, siempre escritos arriba: <b>Elige, Revisa, Tu nombre y Paga</b>. El
+                  pedido llega al tablero sin teléfono, así que se le llama por nombre.
                 </P>
+                <Ul>
+                  <li>
+                    <b>Espera:</b> van pasando las bebidas con descuento, con su precio de hoy y el de
+                    antes. Las del día sólo salen ahí si de verdad cuestan menos que siempre.
+                  </li>
+                  <li>
+                    <b>Elige:</b> empieza por lo rebajado y tus botones; a la izquierda están siempre
+                    todas las categorías. Un botón o una categoría sin productos no se muestra, y una
+                    categoría que esté en dos botones sale una sola vez.
+                  </li>
+                  <li>
+                    <b>Adicionales y extras:</b> los adicionales se le echan a la bebida; los extras van
+                    aparte. Al tocar «Agregar» la tablet pregunta si le echan algo, y al revisar el
+                    pedido ofrece los extras.
+                  </li>
+                  <li>
+                    <b>Si lo dejan a medias:</b> al minuto y pico pregunta «¿Sigues ahí?» y, si nadie
+                    contesta en 20 segundos, borra el pedido y vuelve a la espera.
+                  </li>
+                </Ul>
               </Card>
             </Grid>
-            <Card title="«Pagar ahora» en la tablet">
+            <Card title="Pagar desde el celular en la tablet">
               <P small>
                 Si está marcado en <b>Quiosco</b>, en la pantalla de pago (y la pasarela configurada), el
-                cliente puede pagar sin pasar por caja. Como la tablet es de la tienda, lo primero
+                cliente puede pagar sin pasar por la barra. Como la tablet es de la tienda, lo primero
                 que se le ofrece es un <b>código QR</b>: lo escanea con su celular y paga allí con
                 Nequi, tarjeta o PSE; la tablet se entera sola y enseña el número. También puede
-                tocar «Pagar en esta pantalla», o cambiar de idea con «Mejor pago en caja». Si se va
+                tocar «Pagar en esta pantalla», o cambiar de idea con «Mejor pago en la barra». Si el
+                pago falla, puede <b>intentar otra vez</b> sin armar el pedido de nuevo. Si se va
                 sin pagar, la tablet vuelve al inicio a los cuatro minutos y ese pedido no sale a
                 la barra (y si paga desde el celular más tarde, entra igual).
               </P>

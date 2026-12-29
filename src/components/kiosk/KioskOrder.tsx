@@ -1,77 +1,55 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
-import { CupLoader } from "@/components/CupLoader";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Logo from "../Logo";
-import VesselArt from "../VesselArt";
-import ProductSheet from "../ProductSheet";
+import { CupLoader } from "@/components/CupLoader";
 import KioskExit from "./KioskExit";
 import KioskIdle from "./KioskIdle";
-import KioskHome from "./KioskHome";
+import KioskMenu, { Agregado, MiPedido } from "./KioskMenu";
+import KioskSheet, { type SheetTarget } from "./KioskSheet";
+import KioskReview from "./KioskReview";
+import { KioskMethod, KioskName, type Pago } from "./KioskCheckout";
 import KioskPay from "./KioskPay";
+import KioskDone, { type Cerrado } from "./KioskDone";
+import KioskStill from "./KioskStill";
+import { Back, Frame, Icon } from "./ui";
 import { useCart } from "../CartProvider";
 import { useSite } from "../SiteProvider";
+import { defaultOptions, lineKey, money, type CartLine } from "@/lib/cart";
 import {
-  dayDeal,
-  describe,
-  defaultOptions,
-  firstSizeId,
-  money,
-  productDiscount,
-  saleFrom,
-  salePrice,
-  sizesFor,
-} from "@/lib/cart";
-import DiscountTag from "../DiscountTag";
-import { placeKioskOrder, startKioskPayment } from "@/actions/kiosk";
+  kioskCancelPayment,
+  kioskPayAtCounter,
+  kioskPaymentStatus,
+  placeKioskOrder,
+  startKioskPayment,
+} from "@/actions/kiosk";
 import type { ReturnState } from "@/lib/settle-payment";
-import type { KioskConfig } from "@/lib/content";
-import { kioskProducts } from "@/lib/kiosk-menu";
+import type { KioskConfig, Product } from "@/lib/content";
+import { isDailyLine, kioskLine, type KioskPrice } from "@/lib/kiosk-menu";
 
 /**
  * Autopedido del mostrador.
  *
- * Pensada para una pantalla táctil de pie, no para un móvil en la mano: todo
- * es grande, hay una sola columna de decisiones y ningún dato personal más que
- * un nombre para cantar el pedido.
+ * Pensada para una pantalla táctil de pie, no para un móvil en la mano: cuatro
+ * pasos con nombre (elige, revisa, tu nombre, paga), lo que sigue siempre abajo
+ * a la derecha y lo de volver abajo a la izquierda. Ningún dato personal más
+ * que un nombre para cantar el pedido.
  *
- * Reutiliza el carrito y la hoja de personalización de la tienda a propósito.
- * Así los precios, los tamaños y los adicionales salen del mismo sitio y no
- * hay dos formas de calcular un total. Lo que cambia es la piel.
+ * Usa el carrito de la tienda a propósito: los precios, las medidas y los
+ * adicionales salen del mismo sitio y no hay dos formas de calcular un total.
+ * Lo que cambia es la piel. Aquí sólo está el recorrido; cada pantalla vive en
+ * su archivo.
  */
 
-/** Tras entregar el pedido, la pantalla vuelve sola a estar libre. */
-const VOLVER_EN = 12;
+/** Segundos sin tocar nada antes de preguntar si sigue ahí. */
+const QUIETO = 75;
 
-type Pago = "online" | "tarjeta" | "efectivo" | "transferencia";
+/** Lo que hay que recordar si la tablet se va a la página de Bold y vuelve sin pagar. */
+const RECUERDO = "blend.quiosco";
 
-const PAGOS: { id: Pago; icono: string; nombre: string; nota: string }[] = [
-  {
-    id: "online",
-    icono: "📲",
-    nombre: "Pagar ahora",
-    nota: "Con Nequi, tarjeta o PSE desde tu celular (o aquí en la pantalla). Sin pasar por caja.",
-  },
-  {
-    id: "tarjeta",
-    icono: "💳",
-    nombre: "Tarjeta",
-    nota: "En la barra te pasan el datáfono.",
-  },
-  {
-    id: "efectivo",
-    icono: "💵",
-    nombre: "Efectivo",
-    nota: "Pagas en la barra, en pesos.",
-  },
-  {
-    id: "transferencia",
-    icono: "📱",
-    nombre: "Transferencia",
-    nota: "Los datos de transferencia están en la barra.",
-  },
-];
+const SIN_RED = "No hay internet en este momento. Espera un poco y vuelve a intentar, o pide en la barra.";
+
+type Paso = "espera" | "menu" | "revisar" | "nombre" | "metodo" | "cobro" | "listo";
 
 export default function KioskOrder({
   tienda,
@@ -93,69 +71,81 @@ export default function KioskOrder({
 }) {
   const router = useRouter();
   const site = useSite();
-  const { lines, count, subtotal, add, setQty, remove, clear, openSheet } = useCart();
+  const { lines, count, subtotal, add, replaceLine, setQty, clear, lineByKey } = useCart();
+  const pagoInicial: Pago = pagosEnLinea ? "online" : "tarjeta";
 
-  const [caja, setCaja] = useState<string | null>(null);
-  const [cat, setCat] = useState("todo");
-  const [paso, setPaso] = useState<"idle" | "home" | "menu" | "confirmar" | "pagar">("idle");
+  // Volviendo de Bold se arranca ya en su pantalla. Si pasara un instante por la
+  // de espera, ésta pediría lo último al servidor y borraría el resultado.
+  const pagadoAlVolver = vuelta?.state === "confirmed";
+  const [paso, setPaso] = useState<Paso>(!vuelta ? "espera" : pagadoAlVolver ? "listo" : "cobro");
+  const [parada, setParada] = useState("inicio");
+  const [ficha, setFicha] = useState<SheetTarget | null>(null);
+  /** La clave de lo que se acaba de agregar de un toque, para ofrecerle adicionales. */
+  const [agregado, setAgregado] = useState<string | null>(null);
   const [nombre, setNombre] = useState("");
   const [notas, setNotas] = useState("");
-  const [pago, setPago] = useState<Pago>(pagosEnLinea ? "online" : "tarjeta");
-  const [listo, setListo] = useState<string | null>(null);
+  const [pago, setPago] = useState<Pago>(pagoInicial);
   /** El pedido que está esperando su cobro en línea, y su link. */
   const [cobro, setCobro] = useState<{
     id: string;
     url?: string;
     total: number;
     state: ReturnState;
-  } | null>(null);
-  /** Si el pedido que se acaba de cerrar ya quedó pagado en línea. */
-  const [pagado, setPagado] = useState(false);
-
-  // Las formas de pago que ofrece esta tablet.
-  const pagos = PAGOS.filter((m) => m.id !== "online" || pagosEnLinea);
+  } | null>(vuelta && !pagadoAlVolver ? { id: vuelta.id, total: vuelta.total, state: vuelta.state } : null);
+  const [cerrado, setCerrado] = useState<Cerrado | null>(
+    vuelta && pagadoAlVolver ? { id: vuelta.id, pagado: true, total: vuelta.total, nombre: "" } : null,
+  );
   const [error, setError] = useState<string | null>(null);
-  const [cuenta, setCuenta] = useState(VOLVER_EN);
   const [pendiente, empezar] = useTransition();
 
-  const activa = kiosk.categories.find((c) => c.id === caja);
+  /* ---------------- Principio y fin ---------------- */
 
-  const productos = useMemo(
-    () => (activa ? kioskProducts(activa, site, cat) : []),
-    [activa, cat, site],
+  const reiniciar = useCallback(() => {
+    clear();
+    sessionStorage.removeItem(RECUERDO);
+    setPaso("espera");
+    setParada("inicio");
+    setFicha(null);
+    setAgregado(null);
+    setNombre("");
+    setNotas("");
+    setPago(pagoInicial);
+    setCobro(null);
+    setCerrado(null);
+    setError(null);
+  }, [clear, pagoInicial]);
+
+  const cerrar = useCallback(
+    (pedido: Cerrado) => {
+      clear();
+      sessionStorage.removeItem(RECUERDO);
+      setCobro(null);
+      setError(null);
+      setCerrado(pedido);
+      setPaso("listo");
+    },
+    [clear],
   );
-  // Un botón sin nada adentro no se le enseña al cliente.
-  const cajas = kiosk.categories.filter((c) => kioskProducts(c, site).length > 0);
-
-  // Sub-categorías dentro de la caja (sólo si la caja agrupa varias).
-  const subcats = useMemo(() => {
-    if (!activa || activa.useDaily) return [];
-    if (activa.categoryIds.length < 2) return [];
-    return site.categories.filter((c) => activa.categoryIds.includes(c.id));
-  }, [activa, site.categories]);
 
   // La tablet vuelve de la página de Bold. Se quita `?pedido=` de la barra
   // para que un refresco no vuelva a enseñar el resultado a otro cliente.
   useEffect(() => {
     if (!vuelta) return;
     window.history.replaceState(null, "", "/quiosco");
-    if (vuelta.state === "confirmed") {
-      setPagado(true);
-      setCuenta(VOLVER_EN);
-      setListo(vuelta.id);
-    } else {
-      // Sin pagar, pendiente o rechazado: la pantalla de cobro decide.
-      setCobro({ id: vuelta.id, total: vuelta.total, state: vuelta.state });
-      setPaso("pagar");
+    let quien = { nombre: "", notas: "" };
+    try {
+      quien = { ...quien, ...JSON.parse(sessionStorage.getItem(RECUERDO) ?? "{}") };
+    } catch {
+      /* sin recuerdo: se sigue sin nombre */
     }
-    // Sólo al montar.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // El carrito de la tienda vive en el mismo navegador; una pantalla de
-  // mostrador tiene que empezar vacía o el primer cliente hereda lo de antes.
-  useEffect(() => {
-    clear();
+    if (pagadoAlVolver) {
+      cerrar({ id: vuelta.id, pagado: true, total: vuelta.total, nombre: quien.nombre });
+    } else {
+      // Sin pagar, pendiente o rechazado: la pantalla de cobro decide. El
+      // pedido sigue en el carrito, por si quiere intentarlo otra vez.
+      setNombre(quien.nombre);
+      setNotas(quien.notas);
+    }
     // Sólo al montar.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -163,7 +153,7 @@ export default function KioskOrder({
   // En la pantalla de espera se trae lo último cada minuto: precios, agotados,
   // la pausa o que la desconectaran. Se pregunta antes si hay red, porque un
   // refresco sin conexión dejaría la tablet en la página de error del navegador.
-  const enEspera = paso === "idle" && !listo;
+  const enEspera = paso === "espera";
   useEffect(() => {
     if (!enEspera) return;
     const alDia = () =>
@@ -177,527 +167,305 @@ export default function KioskOrder({
     return () => clearInterval(t);
   }, [enEspera, router]);
 
-  // Cuenta atrás de la pantalla de "listo", para dejarla libre al siguiente.
-  useEffect(() => {
-    if (!listo) return;
-    if (cuenta <= 0) {
-      setListo(null);
-      setPaso("idle");
-      setCaja(null);
-      setCat("todo");
-      setNombre("");
-      setNotas("");
-      setCuenta(VOLVER_EN);
-      return;
-    }
-    const t = setTimeout(() => setCuenta((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [listo, cuenta]);
+  /* ---------------- Mandar el pedido ---------------- */
 
-  const reiniciar = () => {
-    setListo(null);
-    setCobro(null);
-    setPagado(false);
-    setPaso("idle");
-    setCaja(null);
-    setCat("todo");
-    setNombre("");
-    setNotas("");
-    setPago(pagosEnLinea ? "online" : "tarjeta");
-    setCuenta(VOLVER_EN);
-  };
-
-  const enviar = () => {
+  /** Todo lo que habla con el servidor pasa por aquí: si no hay red, se dice y no se queda colgado. */
+  const intentar = (hacer: () => Promise<void>) => {
     setError(null);
-    if (prueba) {
-      clear();
-      setPagado(pago === "online");
-      setCuenta(VOLVER_EN);
-      setListo("B-123");
-      return;
-    }
     empezar(async () => {
-      // Recoger no lleva domicilio, así que el total es el subtotal.
-      if (pago === "online") {
-        const res = await startKioskPayment(lines, nombre, notas, subtotal);
-        if ("error" in res) {
-          setError(res.error);
-          // Si cambió un precio con la tablet abierta, trae los de ahora.
-          router.refresh();
-          return;
-        }
-        clear();
-        setCobro({ id: res.id, url: res.url, total: subtotal, state: "open" });
-        setPaso("pagar");
-        return;
+      try {
+        await hacer();
+      } catch {
+        setError(SIN_RED);
       }
-      const res = await placeKioskOrder(lines, nombre, notas, subtotal, pago);
-      if ("error" in res) {
-        setError(res.error);
-        router.refresh();
-        return;
-      }
-      clear();
-      setPagado(false);
-      setCuenta(VOLVER_EN);
-      setListo(res.id);
     });
   };
 
-  /* ---------------- Espera ---------------- */
-  if (paso === "idle" && !listo) {
+  const aLaBarra = async (metodo?: Exclude<Pago, "online">) => {
+    // Recoger no lleva domicilio, así que el total es el subtotal.
+    const res = await placeKioskOrder(lines, nombre, notas, subtotal, metodo);
+    if ("error" in res) {
+      setError(res.error);
+      // Si cambió un precio con la tablet abierta, trae los de ahora.
+      router.refresh();
+      return;
+    }
+    cerrar({ id: res.id, pagado: false, total: subtotal, nombre: nombre.trim(), pago: metodo });
+  };
+
+  const abrirCobro = async () => {
+    const res = await startKioskPayment(lines, nombre, notas, subtotal);
+    if ("error" in res) {
+      setError(res.error);
+      router.refresh();
+      return;
+    }
+    // El carrito se queda hasta que entre la plata: si el pago falla, se
+    // reintenta sin volver a armar nada.
+    sessionStorage.setItem(RECUERDO, JSON.stringify({ nombre, notas }));
+    setCobro({ id: res.id, url: res.url, total: subtotal, state: "open" });
+    setPaso("cobro");
+  };
+
+  const enviar = () => {
+    if (prueba) {
+      return cerrar({
+        id: "B-123",
+        pagado: pago === "online",
+        total: subtotal,
+        nombre: nombre.trim(),
+        pago,
+      });
+    }
+    intentar(() => (pago === "online" ? abrirCobro() : aLaBarra(pago)));
+  };
+
+  const pagado = useCallback(() => {
+    if (cobro) cerrar({ id: cobro.id, pagado: true, total: cobro.total, nombre: nombre.trim() });
+  }, [cobro, nombre, cerrar]);
+
+  /** Antes de cobrar de otra forma, se confirma que el cobro anterior de verdad no entró. */
+  const cerrarCobroAnterior = async () => {
+    if (!cobro) return true;
+    const { state } = await kioskPaymentStatus(cobro.id);
+    if (state === "confirmed") {
+      pagado();
+      return false;
+    }
+    if (state === "pending") {
+      setCobro({ ...cobro, state });
+      return false;
+    }
+    await kioskCancelPayment(cobro.id);
+    return true;
+  };
+
+  /* ---------------- Pantallas ---------------- */
+
+  const salida = prueba ? null : <KioskExit dark={paso === "espera"} />;
+
+  if (paso === "espera") {
     return (
       <KioskIdle
         kiosk={kiosk}
         tienda={tienda}
-        salida={prueba ? null : <KioskExit dark />}
-        onTocar={() => setPaso("home")}
-      />
-    );
-  }
-
-  /* ---------------- Cajas ---------------- */
-  if (paso === "home" && !listo) {
-    return (
-      <KioskHome
-        cajas={cajas}
-        tienda={tienda}
         etiqueta={etiqueta}
-        salida={prueba ? null : <KioskExit />}
-        onVolver={() => setPaso("idle")}
-        onElegir={(id) => {
-          setCaja(id);
-          setCat("todo");
+        salida={salida}
+        onTocar={() => {
+          // Cada cliente empieza vacío, aunque la tablet se haya recargado a medias.
+          clear();
           setPaso("menu");
         }}
       />
     );
   }
 
-  /* ---------------- Pagar ahora ---------------- */
-  if (paso === "pagar" && cobro && !listo) {
+  if (paso === "listo" && cerrado) {
+    return <KioskDone pedido={cerrado} prueba={prueba} onSalir={reiniciar} />;
+  }
+
+  if (paso === "cobro" && cobro) {
     return (
       <KioskPay
+        key={`${cobro.id}-${cobro.state}`}
         orderId={cobro.id}
         url={cobro.url}
         total={cobro.total}
+        tienda={tienda}
+        salida={salida}
         initialState={cobro.state}
-        onPaid={() => {
-          setPagado(true);
-          setCuenta(VOLVER_EN);
-          setListo(cobro.id);
-        }}
-        onCounter={() => {
-          setPagado(false);
-          setCuenta(VOLVER_EN);
-          setListo(cobro.id);
-        }}
+        ocupado={pendiente}
+        error={error}
+        onPaid={pagado}
+        onCounter={(fallido) =>
+          intentar(async () => {
+            if (!fallido) {
+              const res = await kioskPayAtCounter(cobro.id);
+              if ("ok" in res) {
+                return cerrar({
+                  id: cobro.id,
+                  pagado: false,
+                  total: cobro.total,
+                  nombre: nombre.trim(),
+                });
+              }
+            }
+            // Un cobro rechazado ya cerró ese pedido: a la barra va uno nuevo.
+            if (await cerrarCobroAnterior()) await aLaBarra();
+          })
+        }
+        onRetry={() =>
+          intentar(async () => {
+            if (await cerrarCobroAnterior()) await abrirCobro();
+          })
+        }
         onCancel={reiniciar}
       />
     );
   }
 
-  /* ---------------- Pedido entregado ---------------- */
-  if (listo) {
-    return (
-      <main className="grid min-h-svh place-items-center bg-ink px-6 text-center text-paper">
-        <div>
-          <div className="mx-auto flex justify-center" aria-hidden="true">
-            <span className="h-20 w-20 rounded-full bg-mango" style={{ mixBlendMode: "screen" }} />
-            <span
-              className="-ml-7 h-20 w-20 rounded-full bg-ube"
-              style={{ mixBlendMode: "screen" }}
-            />
-            <span
-              className="-ml-7 h-20 w-20 rounded-full bg-matcha"
-              style={{ mixBlendMode: "screen" }}
-            />
-          </div>
+  /* ---------------- Elegir, revisar, nombre y pago ---------------- */
 
-          {/* El número en su propia línea: es lo único que la persona tiene
-              que recordar, y en una sola línea con el texto se salía de la
-              pantalla en cuanto el pedido pasara de cuatro cifras. */}
-          <p className="u-mono mt-10 text-base text-paper/50">Tu número es</p>
-          <p className="u-display text-[clamp(3.5rem,14vw,8rem)] leading-none text-mango">
-            {listo}
-          </p>
-          <p className="mt-6 text-xl leading-relaxed text-paper/70">
-            {pagado
-              ? "Pago recibido. Te llamamos por tu nombre cuando esté listo."
-              : "Pasa a la barra a pagar y te lo preparamos."}
-          </p>
-          {prueba ? (
-            <p className="mx-auto mt-4 w-fit rounded-full bg-pulp px-4 py-2 font-medium text-ink">
-              Era una prueba: este pedido no existe.
-            </p>
-          ) : null}
+  const lineaAgregada = agregado ? lineByKey(agregado) : undefined;
+  const productoAgregado = site.products.find((p) => p.id === lineaAgregada?.productId);
 
-          <button type="button" onClick={reiniciar} className="btn btn-mango mt-10">
-            Pedir otra cosa
-          </button>
-          <p className="u-mono mt-6 text-paper/35">Vuelve al inicio en {cuenta}</p>
-        </div>
-      </main>
-    );
-  }
+  const agregar = (product: Product, at: KioskPrice) => {
+    const input = kioskLine(product, at, defaultOptions(site.builderBases[0]?.name ?? "", at.size.id));
+    add(input);
+    setAgregado(lineKey(input.productId, input.options, input.keySuffix));
+  };
 
-  /* ---------------- Confirmar ---------------- */
-  if (paso === "confirmar") {
-    return (
-      <main className="min-h-svh bg-paper">
-        <Barra tienda={tienda} etiqueta={etiqueta} salida={prueba ? null : <KioskExit />} />
+  /** Le echa o le quita un adicional a la que se acaba de agregar, y sólo a una. */
+  const alternarAdicional = (line: CartLine, name: string) => {
+    if (!line.options) return;
+    const extras = line.options.extras.includes(name)
+      ? line.options.extras.filter((n) => n !== name)
+      : [...line.options.extras, name];
+    const input = { ...line, qty: 1, quiet: true, options: { ...line.options, extras } };
+    if (line.qty > 1) {
+      setQty(line.key, line.qty - 1);
+      add(input);
+    } else replaceLine(line.key, input);
+    setAgregado(lineKey(line.productId, input.options, line.keySuffix));
+  };
 
-        <div className="mx-auto max-w-2xl px-5 py-8">
-          <h1 className="u-display text-[clamp(2.2rem,6vw,3.4rem)]">
-            ¿A nombre de <span className="u-italic text-mango">quién?</span>
-          </h1>
-          <p className="mt-3 text-lg text-ink/62">
-            Sólo el nombre, para cantarlo cuando esté listo.
-            {pagosEnLinea ? " Abajo eliges si pagas ahora o en caja." : " Se paga en la barra."}
-          </p>
+  const cambiar = (line: CartLine, part?: SheetTarget["part"]) => {
+    const product = site.products.find((p) => p.id === line.productId);
+    if (product) setFicha({ product, daily: isDailyLine(line), lineKey: line.key, part });
+  };
 
-          <input
-            value={nombre}
-            onChange={(e) => setNombre(e.target.value)}
-            autoFocus
-            maxLength={60}
-            placeholder="Camila"
-            aria-label="Nombre para el pedido"
-            className="mt-6 w-full rounded-2xl border-[1.5px] border-ink bg-white px-5 py-5 text-2xl outline-none placeholder:text-ink/25 focus:border-mango"
-          />
+  const ir = (a: Paso) => {
+    setAgregado(null);
+    setError(null);
+    setPaso(a);
+  };
 
-          <textarea
-            value={notas}
-            onChange={(e) => setNotas(e.target.value)}
-            rows={2}
-            maxLength={200}
-            placeholder="Alergias o algo que debamos saber (opcional)"
-            className="mt-3 w-full resize-none rounded-2xl border-[1.5px] border-ink/20 bg-white px-5 py-4 text-base outline-none placeholder:text-ink/30 focus:border-ink"
-          />
+  const PASO = { menu: 0, revisar: 1, nombre: 2, metodo: 3 } as Record<Paso, number>;
 
-          <ul className="mt-8 divide-y-[1.5px] divide-ink/10 border-y-[1.5px] border-ink/10">
-            {lines.map((l) => (
-              <li key={l.key} className="flex items-center gap-4 py-4">
-                <span
-                  className="h-10 w-10 shrink-0 rounded-full border-[1.5px] border-ink"
-                  style={{ background: l.color }}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="text-lg font-medium leading-tight">
-                    {l.qty}× {l.name}
-                  </p>
-                  {describe(l, site.sizes) ? (
-                    <p className="u-mono mt-0.5 normal-case tracking-[0.01em] text-ink/45">
-                      {describe(l, site.sizes)}
-                    </p>
-                  ) : null}
-                </div>
-                <span className="u-price shrink-0 text-lg">{money(l.unitPrice * l.qty)}</span>
-              </li>
-            ))}
-          </ul>
-
-          <div className="mt-5 flex items-end justify-between">
-            <span className="u-mono text-ink/50">Total</span>
-            <span className="u-price text-3xl">{money(subtotal)}</span>
-          </div>
-
-          {/* Cómo vas a pagar. «Pagar ahora» abre el cobro en línea (QR o en
-              pantalla); las otras tres sólo le avisan a la barra (tarjeta →
-              alistar el datáfono) y quedan en el pedido del tablero. */}
-          <h2 className="u-display mt-10 text-3xl">¿Cómo pagas?</h2>
-          <div
-            className={`mt-4 grid gap-3 ${pagos.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
-            role="radiogroup"
-            aria-label="Método de pago"
-          >
-            {pagos.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={pago === m.id}
-                onClick={() => setPago(m.id)}
-                className={`flex min-h-[120px] flex-col items-center justify-center gap-1 rounded-2xl border-[1.5px] p-3 transition-colors ${
-                  pago === m.id
-                    ? m.id === "online"
-                      ? "border-ink bg-mango text-white"
-                      : "border-ink bg-ink text-paper"
-                    : "border-ink/20 bg-white text-ink"
-                }`}
-              >
-                <span className="text-3xl" aria-hidden="true">
-                  {m.icono}
-                </span>
-                <span className="text-base font-medium">{m.nombre}</span>
-              </button>
-            ))}
-          </div>
-          <p className="mt-3 text-ink/60">{pagos.find((m) => m.id === pago)?.nota}</p>
-
-          {error ? (
-            <p className="u-mono mt-4 text-mango-deep" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          <div className="mt-8 flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={enviar}
-              disabled={pendiente || !nombre.trim() || count === 0}
-              className="btn btn-mango flex-1 py-5 text-lg disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {pendiente ? (
-                <>
-                  <CupLoader /> {pago === "online" ? "Abriendo el pago…" : "Enviando…"}
-                </>
-              ) : pago === "online" ? (
-                `Pagar ${money(subtotal)}`
-              ) : (
-                `Enviar a la barra · ${money(subtotal)}`
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaso("menu")}
-              className="btn btn-paper py-5 text-lg"
-            >
-              ← Seguir pidiendo
-            </button>
-          </div>
-        </div>
-      </main>
-    );
-  }
-
-  /* ---------------- Menú ---------------- */
-  return (
-    <main className="min-h-svh bg-paper pb-32">
-      <Barra tienda={tienda} etiqueta={etiqueta} salida={prueba ? null : <KioskExit />} />
-
-      <div className="mx-auto max-w-6xl px-5 py-6">
+  const pie =
+    paso === "menu" ? (
+      <MiPedido onVer={() => ir("revisar")} />
+    ) : paso === "revisar" ? (
+      <>
+        <Back onClick={() => ir("menu")}>Seguir pidiendo</Back>
+        <Seguir onClick={() => ir("nombre")} disabled={count === 0}>
+          Continuar
+        </Seguir>
+      </>
+    ) : paso === "nombre" ? (
+      <>
+        <Back onClick={() => ir("revisar")} />
+        <Seguir onClick={() => ir("metodo")} disabled={!nombre.trim()}>
+          Ir a pagar
+        </Seguir>
+      </>
+    ) : (
+      <>
+        <Back onClick={() => ir("nombre")} disabled={pendiente} />
         <button
           type="button"
-          onClick={() => {
-            setPaso("home");
-            setCaja(null);
-            setCat("todo");
-          }}
-          className="u-mono min-h-11 rounded-full border-[1.5px] border-ink/20 px-5 text-ink/50"
+          onClick={enviar}
+          disabled={pendiente || count === 0}
+          className="btn btn-mango h-16 min-w-[20rem] px-8 text-xl max-sm:min-w-0 max-sm:px-4 max-sm:text-base"
         >
-          ← Todas las opciones
-        </button>
-        <h1 className="u-display mt-4 text-[clamp(2.2rem,6vw,3.4rem)]">
-          {activa ? (
+          {pendiente ? (
             <>
-              {activa.icon} {activa.name}
+              <CupLoader /> {pago === "online" ? "Abriendo el pago…" : "Enviando…"}
             </>
+          ) : pago === "online" ? (
+            `Pagar ${money(subtotal)}`
           ) : (
-            <>
-              Toca lo que <span className="u-italic text-mango">quieras</span>
-            </>
+            `Enviar a la barra · ${money(subtotal)}`
           )}
-        </h1>
+        </button>
+      </>
+    );
 
-        {/* Sub-categorías: sólo si la caja agrupa varias. */}
-        {subcats.length > 0 ? (
-          <div className="rail -mx-5 mt-5 px-5 pb-2" role="tablist" aria-label="Categorías">
-            <Pastilla activa={cat === "todo"} onClick={() => setCat("todo")}>
-              Todo
-            </Pastilla>
-            {subcats.map((c) => (
-              <Pastilla key={c.id} activa={cat === c.id} onClick={() => setCat(c.id)}>
-                {c.name}
-              </Pastilla>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-          {productos.map((p) => {
-            // En el botón del día va su precio de oferta, igual que en la tienda.
-            const offer = activa?.useDaily ? site.dailyOffer[p.id] : undefined;
-            const deal = offer ? dayDeal(p, offer, site) : null;
-            const promo = deal ? null : productDiscount(p, site);
-            const sale = deal
-              ? { price: deal.first.price, list: deal.first.list, discount: null }
-              : saleFrom(p, site);
-            const cheaper = sale.price < sale.list;
-            const many = deal ? deal.sizes.length > 1 : sizesFor(p, site).length > 1;
-            const only = promo?.partial ? promo.sizes[0] : undefined;
-            const choose =
-              Boolean(only) && !promo!.sizes.some((s) => s.id === firstSizeId(p, site));
-            const open = () => openSheet(p, { offer: deal?.line, size: only?.id });
-            return (
-            <article
-              key={p.id}
-              className={`card-ink flex flex-col p-4 ${p.soldOut ? "opacity-50" : ""}`}
-            >
-              {promo ? (
-                <div className="absolute left-3 top-3 z-10 max-w-[calc(100%-1.5rem)]">
-                  <DiscountTag discount={promo.discount} only={promo.partial ? promo.sizes : undefined} />
-                </div>
-              ) : null}
-              <button
-                type="button"
-                disabled={p.soldOut}
-                onClick={open}
-                className="flex flex-1 flex-col text-left disabled:cursor-not-allowed"
-                aria-label={`Elegir ${p.name}`}
-              >
-                <div className="mx-auto my-2 w-[70%] max-w-[150px]">
-                  <VesselArt
-                    uid={`kiosco-${p.id}`}
-                    vessel={p.vessel}
-                    color={p.color}
-                    ingredients={p.ingredients}
-                    media={p.media}
-                    mediaScale={p.mediaScale}
-                    className="h-auto w-full"
-                    alt={p.name}
-                  />
-                </div>
-                <h2 className="u-display text-2xl leading-none">{p.name}</h2>
-                <p className="mt-2 line-clamp-2 text-[0.85rem] leading-snug text-ink/60">
-                  {p.tagline}
-                </p>
-                <span className="u-price mt-3 text-lg">
-                  {many || cheaper || deal ? (
-                    <span className="u-mono block text-[0.7rem] leading-none text-ink/60">
-                      {deal ? `${deal.first.size.volume} ` : many ? "desde " : null}
-                      {cheaper ? (
-                        <s className="tracking-normal text-ink/55">{money(sale.list)}</s>
-                      ) : null}
-                    </span>
-                  ) : null}
-                  {money(sale.price)}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                disabled={p.soldOut}
-                onClick={() => {
-                  if (choose) return open();
-                  if (deal) {
-                    return add({
-                      ...deal.line,
-                      productId: p.id,
-                      name: p.name,
-                      color: p.color,
-                      options: defaultOptions(site.builderBases[0]?.name ?? "", deal.first.size.id),
-                    });
-                  }
-                  // El primer tamaño en que se vende esta bebida (los que no
-                  // tienen precio en su categoría no se ofrecen).
-                  const size = firstSizeId(p, site);
-                  add({
-                    productId: p.id,
-                    name: p.name,
-                    color: p.color,
-                    basePrice: salePrice(p, size, site).price,
-                    options: defaultOptions(site.builderBases[0]?.name ?? "", size),
-                  });
+  return (
+    <>
+      <Frame
+        step={PASO[paso]}
+        tienda={tienda}
+        salida={salida}
+        onRestart={pendiente ? undefined : reiniciar}
+        footer={pie}
+      >
+        {paso === "menu" ? (
+          <>
+            <KioskMenu
+              parada={parada}
+              onParada={setParada}
+              onPersonalizar={(product, daily, sizeId) => {
+                setAgregado(null);
+                setFicha({ product, daily, sizeId });
+              }}
+              onAgregar={agregar}
+            />
+            {lineaAgregada && productoAgregado && !ficha ? (
+              <Agregado
+                line={lineaAgregada}
+                product={productoAgregado}
+                onToggle={(name) => alternarAdicional(lineaAgregada, name)}
+                onVerTodos={() => {
+                  setAgregado(null);
+                  cambiar(lineaAgregada, "adicionales");
                 }}
-                className="btn btn-mango mt-4 w-full py-4 disabled:bg-ink/20 disabled:text-ink/40"
-              >
-                {p.soldOut ? "Agotado" : choose ? "Elegir tamaño" : "Agregar"}
-              </button>
-            </article>
-            );
-          })}
-        </div>
-      </div>
+                onClose={() => setAgregado(null)}
+              />
+            ) : null}
+          </>
+        ) : paso === "revisar" ? (
+          <KioskReview onCambiar={cambiar} onMenu={() => ir("menu")} />
+        ) : paso === "nombre" ? (
+          <KioskName
+            nombre={nombre}
+            notas={notas}
+            onNombre={setNombre}
+            onNotas={setNotas}
+            onSeguir={() => ir("metodo")}
+          />
+        ) : (
+          <KioskMethod
+            nombre={nombre.trim()}
+            enLinea={pagosEnLinea}
+            pago={pago}
+            onPago={setPago}
+            error={error}
+          />
+        )}
+      </Frame>
 
-      {/* El carrito vive abajo, siempre a la vista y siempre al alcance del pulgar. */}
-      {count > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t-[1.5px] border-ink bg-white px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div className="mx-auto flex max-w-6xl items-center gap-4">
-            <div className="rail min-w-0 flex-1">
-              {lines.map((l) => (
-                <span
-                  key={l.key}
-                  className="flex shrink-0 items-center gap-2 rounded-full border-[1.5px] border-ink/20 py-1 pl-3 pr-1"
-                >
-                  <span className="whitespace-nowrap text-[0.9rem]">
-                    {l.qty}× {l.name}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => (l.qty > 1 ? setQty(l.key, l.qty - 1) : remove(l.key))}
-                    aria-label={`Quitar uno de ${l.name}`}
-                    className="grid h-9 w-9 place-items-center rounded-full text-ink/50 hover:bg-ink hover:text-paper"
-                  >
-                    −
-                  </button>
-                </span>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setPaso("confirmar")}
-              className="btn btn-mango shrink-0 py-4 text-base"
-            >
-              Listo · {money(subtotal)}
-            </button>
-          </div>
-        </div>
+      {ficha ? (
+        <KioskSheet
+          key={`${ficha.product.id}-${ficha.lineKey ?? ""}`}
+          target={ficha}
+          onClose={() => setFicha(null)}
+        />
       ) : null}
 
-      {/* La misma hoja de personalización de la tienda: un solo sitio calcula precios. */}
-      <ProductSheet />
-    </main>
+      {pendiente ? null : <KioskStill after={QUIETO} onLeave={reiniciar} />}
+    </>
   );
 }
 
-/* ------------------------------------------------------------------ */
-
-function Barra({
-  tienda,
-  etiqueta,
-  salida,
-}: {
-  tienda: string;
-  etiqueta: string;
-  salida: React.ReactNode;
-}) {
-  return (
-    <header className="sticky top-[var(--kiosk-top,0px)] z-30 border-b-[1.5px] border-ink bg-paper/95 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-5 py-3">
-        <Logo size={28} />
-        <span className="u-display text-2xl">BLEND</span>
-        <span className="u-mono ml-auto text-ink/40">
-          {tienda} · {etiqueta}
-        </span>
-        {salida}
-      </div>
-    </header>
-  );
-}
-
-function Pastilla({
-  activa,
+/** Lo que sigue, siempre abajo a la derecha. */
+function Seguir({
   onClick,
+  disabled,
   children,
 }: {
-  activa: boolean;
   onClick: () => void;
+  disabled: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
-      role="tab"
-      aria-selected={activa}
       onClick={onClick}
-      className={`whitespace-nowrap rounded-full border-[1.5px] px-6 py-3.5 text-lg transition-colors ${
-        activa ? "border-ink bg-ink text-paper" : "border-ink/20 bg-white text-ink/70"
-      }`}
+      disabled={disabled}
+      className="btn btn-mango h-16 min-w-[16rem] px-8 text-xl max-sm:min-w-0 max-sm:px-4"
     >
-      {children}
+      {children} <Icon name="next" />
     </button>
   );
 }

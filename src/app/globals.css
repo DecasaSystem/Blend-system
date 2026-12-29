@@ -1033,3 +1033,75 @@ body:has(.team) .grain {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- quiosco ----------
+   Una pantalla de pie que se mira a un brazo de distancia. Todo está medido en
+   `rem`, y el `rem` crece con la pantalla: en un quiosco de 1080×1920 los
+   botones y las letras salen un tercio más grandes que en una tablet, con el
+   mismo dibujo. */
+
+html:has(.kiosk) {
+  font-size: clamp(16px, 2vmin, 26px);
+  scroll-padding-top: 0;
+}
+
+body:has(.kiosk) {
+  overscroll-behavior: none;
+}
+
+body:has(.kiosk) .grain {
+  display: none;
+}
+
+.kiosk {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.kiosk :is(input, textarea) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+@layer components {
+  /* La tinta sobre mango se lee al doble que el blanco. */
+  .kiosk .btn-mango {
+    color: var(--color-ink);
+  }
+
+  .kiosk .btn {
+    min-height: 3.5rem;
+    font-size: 1.125rem;
+  }
+
+  /* Apagado, pero que se pueda leer qué diría. */
+  .kiosk .btn:disabled {
+    background: var(--color-paper-2);
+    color: rgba(27, 11, 46, 0.62);
+    border-color: rgba(27, 11, 46, 0.3);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  /* De lejos, la letra de ticket separa tanto las cifras que cuesta leerlas y
+     no cabían tres medidas en una tarjeta. Aquí los precios van en Poppins. */
+  .kiosk .u-price {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.025em;
+  }
+}
+
+/* Lo que se desliza avisa que sigue: se desvanece abajo. */
+.kiosk-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.kiosk-scroll::-webkit-scrollbar {
+  display: none;
+}
+.kiosk-more {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
+}

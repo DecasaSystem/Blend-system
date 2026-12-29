@@ -47,23 +47,31 @@ const until = async (fn) => {
 const pedidos = () => sql`select * from orders where customer->>'name' = ${NOMBRE}`;
 const conectadas = () => sql`select * from kiosk_sessions where label like ${`${TABLET}%`}`;
 
-/** De la pantalla de espera a la caja, con una bebida, y lo manda. */
+/** De la pantalla de espera al número, con una bebida y pagando en la barra. */
 const pedir = async (page) => {
   const espera = page.getByRole("button", { name: "Toca para empezar tu pedido" });
   const agregar = page.getByRole("button", { name: "Agregar", exact: true }).first();
-  await espera.or(agregar).or(page.getByRole("button", { name: /productos?$/ })).first().waitFor();
-  if (await espera.count()) await espera.click();
-  await page.waitForTimeout(600);
-  // La primera categoría que tenga algo para agregar de un toque.
-  if (!(await agregar.count())) await page.locator("main button:has(.u-display)").first().click();
+  await espera.waitFor();
+  await espera.click();
+  const categorias = page.getByRole("navigation", { name: "Categorías" }).getByRole("button");
+  await categorias.first().waitFor();
+  // El inicio recomienda lo rebajado; sin rebajas, la primera categoría.
+  if (!(await agregar.count())) await categorias.nth(1).click();
   await agregar.click();
-  await page.getByRole("button", { name: /Listo ·/ }).click();
+  const adicionales = await page.getByText("¿Le echamos algo?").isVisible();
+  await page.getByRole("button", { name: /Ver mi pedido ·/ }).click();
+  const extras = await page.getByRole("heading", { name: "¿Algo aparte?" }).isVisible();
+  await page.getByRole("button", { name: "Continuar" }).click();
   await page.getByLabel("Nombre para el pedido").waitFor();
   const pide = {
+    adicionales,
+    extras,
     direccion: await page.getByLabel("Dirección").count(),
     telefono: await page.getByLabel("Teléfono").count(),
   };
   await page.getByLabel("Nombre para el pedido").fill(NOMBRE);
+  await page.getByRole("button", { name: "Ir a pagar" }).click();
+  await page.getByRole("radio", { name: /Efectivo/ }).click();
   await page.getByRole("button", { name: /Enviar a la barra/ }).click();
   await page.getByText("Tu número es").waitFor();
   return pide;
@@ -99,7 +107,10 @@ try {
   const prueba = await ctxAdmin.newPage();
   await prueba.goto(`${URL}/quiosco?prueba=1`, { waitUntil: "networkidle" });
   check("la prueba se anuncia", await prueba.getByText("Es una prueba").first().isVisible());
-  await pedir(prueba);
+  const visto = await pedir(prueba);
+  const [{ data: hay }] = await sql`select data from site_content where id = 'sitio'`;
+  check("al agregar ofrece los adicionales", visto.adicionales === hay.toppings.length > 0);
+  check("al revisar ofrece los extras", visto.extras);
   check("la prueba llega al número", await prueba.getByText(/Era una prueba/).isVisible());
   check("y no manda ningún pedido", (await pedidos()).length === 0);
   await prueba.close();

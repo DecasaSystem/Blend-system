@@ -512,8 +512,8 @@ function Step({
 ------------------------------------------------------------------ */
 
 const SCREENS = [
-  { id: "espera", label: "1. Espera", what: "Lo que se ve cuando nadie está pidiendo." },
-  { id: "botones", label: "2. Botones", what: "Al tocar la pantalla. Toca un botón del dibujo para cambiarlo." },
+  { id: "espera", label: "1. Espera", what: "Lo que se ve cuando nadie está pidiendo. Las bebidas con descuento van pasando solas." },
+  { id: "botones", label: "2. Botones", what: "Al tocar la pantalla, debajo de lo que esté en descuento. Toca un botón del dibujo para cambiarlo." },
   { id: "pago", label: "3. Pago", what: "Al terminar, el cliente elige cómo paga." },
 ] as const;
 type ScreenId = (typeof SCREENS)[number]["id"];
@@ -627,7 +627,7 @@ function Screens({
                   className="mt-0.5 h-6 w-6 shrink-0 accent-ink"
                 />
                 <span>
-                  <span className="block text-lg font-semibold leading-tight">Ofrecer «Pagar ahora»</span>
+                  <span className="block text-lg font-semibold leading-tight">Ofrecer pagar desde el celular</span>
                   <span className="mt-1 block leading-snug text-ink/75">
                     La tablet muestra un código, el cliente lo escanea y paga con Nequi, tarjeta o PSE
                     desde su celular. El pedido te llega ya pagado.
@@ -700,7 +700,7 @@ function ButtonsScreen({
 }) {
   return (
     <div className="absolute inset-0 flex flex-col p-[4cqw]">
-      <p className="u-display text-[6cqw] leading-none">¿Qué te apetece?</p>
+      <p className="u-display text-[6cqw] leading-none">¿Qué te provoca?</p>
       <div className="mt-[3.5cqw] grid min-h-0 flex-1 grid-cols-2 gap-[2.4cqw]">
         {boxes.map((b) => {
           const n = inside.get(b.id)?.length ?? 0;
@@ -738,7 +738,7 @@ function ButtonsScreen({
 
 function PayScreen({ online }: { online: boolean }) {
   const ways = [
-    ["📲", "Pagar ahora", online],
+    ["📲", "Desde el celular", online],
     ["💳", "Tarjeta", true],
     ["💵", "Efectivo", true],
     ["📱", "Transferencia", true],
