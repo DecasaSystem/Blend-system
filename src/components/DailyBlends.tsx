@@ -50,7 +50,7 @@ export default function DailyBlends() {
           tone="#FF6A1A"
           right={
             <div className="sticker" style={{ background: "#8FD14F" }}>
-              Se acaban a las 21:00
+              Sólo por hoy
             </div>
           }
         />
@@ -59,8 +59,7 @@ export default function DailyBlends() {
         <div ref={grid} className="rail -mx-4 mt-12 gap-4 px-4 pb-3 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:px-0 lg:grid-cols-3">
           {items.map(({ p, deal }, idx) => {
             const offer = dailyOffer[p.id];
-            const pct = Math.min(100, Math.round((offer.left / 30) * 100));
-            const agotado = p.soldOut || offer.left <= 0;
+            const agotado = p.soldOut;
 
             /* Lo que hay que arrastrar para que personalizarla no le quite el
                precio del día. */
@@ -129,19 +128,6 @@ export default function DailyBlends() {
                     </li>
                   ))}
                 </ul>
-
-                <div className="mt-3 sm:mt-4">
-                  <div className="u-mono mb-1.5 flex justify-between text-ink/45">
-                    <span>Quedan {offer.left}</span>
-                    <span>de 30</span>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full border-[1.5px] border-ink bg-paper">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${pct}%`, background: p.color }}
-                    />
-                  </div>
-                </div>
 
                 <div className="mt-3 flex items-center gap-2 sm:mt-5">
                   <button

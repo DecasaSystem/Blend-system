@@ -53,7 +53,7 @@ export default async function TerminosPage() {
             Los pagos en línea se hacen en la página de Bold. El pedido empieza a prepararse cuando el
             pago se confirma.
           </li>
-          <li>Las ofertas valen mientras estén publicadas y haya unidades.</li>
+          <li>Las ofertas valen mientras estén publicadas.</li>
         </ul>
       </Clause>
 

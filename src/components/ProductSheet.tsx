@@ -112,7 +112,6 @@ export default function ProductSheet() {
 
   if (!product) return null;
 
-  const cap = Math.min(editing?.maxQty ?? offer?.maxQty ?? MAX_QTY, MAX_QTY);
   const set = <K extends keyof LineOptions>(k: K, v: LineOptions[K]) =>
     setOptions((o) => ({ ...o, [k]: v }));
 
@@ -137,7 +136,6 @@ export default function ProductSheet() {
       basePrice,
       listPrice,
       offerLabel,
-      maxQty: editing?.maxQty ?? offer?.maxQty,
       // Sin esto, personalizar la bebida del día la fusionaría con la misma
       // bebida a precio de lista y el servidor le cobraría el precio completo.
       keySuffix: editing?.keySuffix ?? offer?.keySuffix,
@@ -376,7 +374,7 @@ export default function ProductSheet() {
                 −
               </Step>
               <span className="u-mono w-7 text-center text-sm">{qty}</span>
-              <Step onClick={() => setQty((q) => Math.min(cap, q + 1))} label="Agregar uno">
+              <Step onClick={() => setQty((q) => Math.min(MAX_QTY, q + 1))} label="Agregar uno">
                 +
               </Step>
             </div>
@@ -391,9 +389,6 @@ export default function ProductSheet() {
               <span className="whitespace-nowrap">{money(unit * qty)}</span>
             </button>
           </div>
-          {qty >= cap && cap < MAX_QTY ? (
-            <p className="u-mono mt-2 text-ink/45">Es todo lo que queda hoy</p>
-          ) : null}
         </div>
       </div>
     </div>

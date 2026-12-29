@@ -74,7 +74,6 @@ try {
   for (let i = 0; i < n; i++) await fields.nth(i).fill(i === 1 ? String(normals[1] - 1700) : "");
   check("con el precio bien, dice cuánto baja", /Baja \$\s*1\.700/.test(await rows.nth(1).innerText()));
   check("la vacía dice que va sin oferta", /Sin oferta/.test(await rows.nth(0).innerText()));
-  await panel.getByLabel(/^Cuántas quedan/).fill("9");
   await team.getByRole("button", { name: "Publicar" }).click();
   await team.getByText(/Publicado\./).waitFor();
 

@@ -54,8 +54,6 @@ export type CartLine = {
   custom?: string[];
   /** «Precio del día» o el nombre del descuento: por qué cuesta menos. */
   offerLabel?: string;
-  /** Tope de unidades cuando queda poco inventario. */
-  maxQty?: number;
   /** Se guarda para poder reconstruir la clave al editar la línea. */
   keySuffix?: string;
 };
@@ -299,19 +297,17 @@ export function daySizes(product: Priced, offer: Offer | null | undefined, ctx: 
  * no tiene. `first` es el tamaño con el que se anuncia y se agrega de un toque.
  * Lo usan la portada y el quiosco.
  */
-export function dayDeal(product: Product, offer: (Offer & { left: number }) | undefined, ctx: PriceCtx) {
+export function dayDeal(product: Product, offer: Offer | undefined, ctx: PriceCtx) {
   const sizes = daySizes(product, offer, ctx);
   if (!offer || sizes.length === 0) return null;
   const first = sizes[0];
   return {
     sizes,
     first,
-    left: offer.left,
     line: {
       basePrice: first.price,
       listPrice: first.list,
       offerLabel: "Precio del día",
-      maxQty: offer.left,
       // Separa esta línea de la misma bebida a precio de lista.
       keySuffix: "dia",
     },
@@ -484,8 +480,6 @@ export function repriceLines(
   if (lines.length > MAX_LINES) {
     return { error: `Un pedido lleva como mucho ${MAX_LINES} productos distintos. Escríbenos si es más grande.` };
   }
-  /** Unidades del día ya pedidas en este mismo pedido, sumando todas sus líneas. */
-  const offerUsed = new Map<string, number>();
 
   for (const line of lines) {
     if (!line || typeof line !== "object") return { error: "Hay un producto que no es válido." };
@@ -575,10 +569,11 @@ export function repriceLines(
     if (!product) return { error: `«${plainText(line.name, 60)}» ya no está en el menú.` };
     if (product.soldOut) return { error: `«${product.name}» se agotó.` };
 
-    // La oferta del día sólo vale si sigue publicada y aún quedan unidades.
+    // La oferta del día vale mientras esté publicada. No hay unidades que contar:
+    // todo se prepara al pedirlo, y si falta un ingrediente se marca «Agotado».
     const onOffer = line.keySuffix === "dia";
     const offer = site.dailyOffer[product.id];
-    const offerValid = onOffer && site.dailyIds.includes(product.id) && offer && offer.left > 0;
+    const offerValid = onOffer && site.dailyIds.includes(product.id) && Boolean(offer);
     if (onOffer && !offerValid) return { error: `La oferta de «${product.name}» ya terminó.` };
 
     // Un topping o un tamaño que el equipo borró no puede seguir cobrándose.
@@ -606,17 +601,6 @@ export function repriceLines(
         ? { price: today, discount: null }
         : salePrice(product, options?.size, site);
 
-    // El tope es por bebida y no por línea: partir el pedido en varias líneas
-    // con notas distintas no da más unidades a precio rebajado. Las medidas
-    // que van a precio normal no gastan de esas.
-    const used = offerUsed.get(product.id) ?? 0;
-    const cap = Math.min(today !== null ? offer.left - used : MAX_QTY, MAX_QTY);
-    if (cap < 1) {
-      return { error: `Sólo quedan ${offer.left} de «${product.name}» al precio del día.` };
-    }
-    const units = Math.min(qty, cap);
-    if (today !== null) offerUsed.set(product.id, used + units);
-
     out.push({
       key,
       productId: product.id,
@@ -626,10 +610,9 @@ export function repriceLines(
       basePrice: price,
       listPrice: today !== null || discount ? lista : undefined,
       offerLabel: today !== null ? "Precio del día" : discount ? discountLabel(discount) : undefined,
-      maxQty: today !== null ? offer.left : undefined,
       keySuffix,
       unitPrice: unitPrice(price, options, extrasFor(site.toppings, discount)),
-      qty: units,
+      qty: Math.min(qty, MAX_QTY),
     });
   }
 

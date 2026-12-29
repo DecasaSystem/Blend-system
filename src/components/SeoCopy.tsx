@@ -59,7 +59,7 @@ export default function SeoCopy({ site }: { site: SiteContent }) {
       {delDia ? (
         <>
           <h2>Batidos del día con precio especial</h2>
-          <p>Ofertas del día en BLEND Armenia: {delDia}. Precio rebajado con unidades limitadas.</p>
+          <p>Ofertas del día en BLEND Armenia: {delDia}. Precio rebajado sólo por hoy.</p>
         </>
       ) : null}
       <h2>Arma tu blend personalizado</h2>

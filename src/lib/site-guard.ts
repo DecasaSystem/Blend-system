@@ -65,7 +65,6 @@ export function siteProblem(data: unknown): string | null {
     if (!isMoney(o?.price)) return `Revisa el precio del día de «${name}»: no puede ser negativo.`;
     const bad = prices(o.prices, `la oferta del día de «${name}»`);
     if (bad) return bad;
-    if (!isMoney(o.left)) return `Revisa las unidades del día de «${name}»: no pueden ser negativas.`;
   }
   if (site.pricing) {
     const { delivery, builder } = site.pricing;

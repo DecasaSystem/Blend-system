@@ -466,8 +466,8 @@ export default function ContentEditor({
         {tab === "dia" ? (
           <>
             <Note>
-              Elige las tres bebidas de hoy y a cuánto dejas cada medida del vaso. Cuando pongas que
-              quedan 0, salen agotadas.
+              Elige las tres bebidas de hoy y a cuánto dejas cada medida del vaso.
+              Si hoy no se puede preparar una, márcala agotada en «Menú».
             </Note>
             <DailyEditor draft={draft} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />
           </>

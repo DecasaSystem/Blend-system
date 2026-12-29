@@ -36,7 +36,6 @@ export type AddInput = {
   options?: LineOptions;
   custom?: string[];
   offerLabel?: string;
-  maxQty?: number;
   /** Diferencia líneas que comparten producto y opciones (p. ej. la del día). */
   keySuffix?: string;
 };
@@ -50,7 +49,6 @@ export type SheetOffer = {
   basePrice: number;
   listPrice: number;
   offerLabel: string;
-  maxQty: number;
   keySuffix: string;
 };
 
@@ -180,7 +178,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         options: input.options,
         custom: input.custom,
         offerLabel: input.offerLabel,
-        maxQty: input.maxQty,
         keySuffix: input.keySuffix,
       };
     },
@@ -193,9 +190,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setLines((prev) => {
         const found = prev.find((l) => l.key === line.key);
         if (!found) return [...prev, line];
-        const cap = Math.min(line.maxQty ?? MAX_QTY, MAX_QTY);
         return prev.map((l) =>
-          l.key === line.key ? { ...l, qty: Math.min(cap, l.qty + line.qty) } : l,
+          l.key === line.key ? { ...l, qty: Math.min(MAX_QTY, l.qty + line.qty) } : l,
         );
       });
       // Sin abrir el carrito: cortaría el flujo de quien pide varias cosas.
@@ -212,9 +208,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const without = prev.filter((l) => l.key !== key);
         const collision = without.find((l) => l.key === next.key);
         if (collision) {
-          const cap = Math.min(next.maxQty ?? MAX_QTY, MAX_QTY);
           return without.map((l) =>
-            l.key === next.key ? { ...l, qty: Math.min(cap, l.qty + next.qty) } : l,
+            l.key === next.key ? { ...l, qty: Math.min(MAX_QTY, l.qty + next.qty) } : l,
           );
         }
         // Conserva la posición original de la línea editada.
@@ -234,7 +229,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         ? prev.filter((l) => l.key !== key)
         : prev.map((l) =>
             l.key === key
-              ? { ...l, qty: Math.min(qty, Math.min(l.maxQty ?? MAX_QTY, MAX_QTY)) }
+              ? { ...l, qty: Math.min(qty, MAX_QTY) }
               : l,
           ),
     );

@@ -254,7 +254,6 @@ export default function CheckoutSummary({
             <ul className="mt-6 divide-y-[1.5px] divide-ink/10 border-y-[1.5px] border-ink/10">
               {lines.map((l) => {
                 const detail = describe(l, sizes);
-                const cap = Math.min(l.maxQty ?? MAX_QTY, MAX_QTY);
                 return (
                   <li key={l.key} className="flex gap-4 py-4">
                     <span
@@ -295,7 +294,7 @@ export default function CheckoutSummary({
                           <span className="u-mono w-6 text-center">{l.qty}</span>
                           <button
                             type="button"
-                            disabled={l.qty >= cap}
+                            disabled={l.qty >= MAX_QTY}
                             onClick={() => setQty(l.key, l.qty + 1)}
                             className="grid h-10 w-10 place-items-center rounded-full disabled:opacity-30"
                             aria-label={`Agregar uno de ${l.name}`}

@@ -549,7 +549,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               <Card title="Del día">
                 <P small>
                   Las tres bebidas en oferta, con <b>un precio por cada medida</b> del vaso. La medida
-                  que dejes vacía se vende a su precio normal. Al poner cero unidades salen agotadas.
+                  que dejes vacía se vende a su precio normal. Si hoy no se puede
+                  preparar una, márcala <b>Agotado</b> en «Menú».
                   Cámbialas cada mañana. Si una medida cuesta igual o más que su precio normal, sale
                   un número naranja en <b>Contenido</b> y al lado del precio te dice cuánto se pasa.
                 </P>

@@ -79,10 +79,10 @@ export function useAssistantActions() {
               ? action.sizeId
               : firstSizeId(p, site);
           const options = defaultOptions(builderBases[0]?.name ?? "", sizeId);
-          // Si es la del día y quedan, va con su precio, como desde la tarjeta.
+          // Si es la del día, va con su precio, como desde la tarjeta.
           const offer = dailyIds.includes(p.id) ? dailyOffer[p.id] : null;
           const today = dayPrice(p, offer, sizeId, site);
-          if (offer && offer.left > 0 && today !== null) {
+          if (today !== null) {
             add({
               productId: p.id,
               keySuffix: "dia",
@@ -91,8 +91,7 @@ export function useAssistantActions() {
               basePrice: today,
               listPrice: priceOf(p, sizeId, site),
               offerLabel: "Precio del día",
-              maxQty: offer.left,
-              qty: Math.min(action.qty, offer.left),
+              qty: action.qty,
               options,
             });
           } else {

@@ -184,7 +184,6 @@ export default function CartDrawer() {
                 {lines.map((l) => {
                   const detail = describe(l, sizes);
                   const product = products.find((p) => p.id === l.productId);
-                  const cap = Math.min(l.maxQty ?? MAX_QTY, MAX_QTY);
                   return (
                     <li
                       key={l.key}
@@ -236,7 +235,7 @@ export default function CartDrawer() {
                             <button
                               type="button"
                               tabIndex={open ? 0 : -1}
-                              disabled={l.qty >= cap}
+                              disabled={l.qty >= MAX_QTY}
                               onClick={() => setQty(l.key, l.qty + 1)}
                               className="grid h-10 w-10 place-items-center rounded-full disabled:opacity-30"
                               aria-label={`Agregar uno de ${l.name}`}

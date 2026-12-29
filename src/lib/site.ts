@@ -50,7 +50,6 @@ export type DailyOffer = {
   price: number;
   /** Lo que cuesta hoy en cada tamaño. Uno que no esté aquí va a su precio normal. */
   prices?: Record<string, number>;
-  left: number;
   why: string;
 };
 export type Faq = { q: string; a: string };

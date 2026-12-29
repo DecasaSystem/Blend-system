@@ -438,10 +438,10 @@ export const products: Product[] = [
 /** Los tres del día. El equipo los rota desde /equipo. */
 export const dailyIds = ["mango-terco", "matcha-yuzu", "acai-mango-chile"];
 
-export const dailyOffer: Record<string, { price: number; left: number; why: string }> = {
-  "mango-terco": { price: 14900, left: 14, why: "Llegó mango de Tolima esta mañana" },
-  "matcha-yuzu": { price: 18900, left: 8, why: "Último lote de yuzu de la temporada" },
-  "acai-mango-chile": { price: 24900, left: 21, why: "Probando receta nueva, danos tu opinión" },
+export const dailyOffer: Record<string, { price: number; why: string }> = {
+  "mango-terco": { price: 14900, why: "Llegó mango de Tolima esta mañana" },
+  "matcha-yuzu": { price: 18900, why: "Último lote de yuzu de la temporada" },
+  "acai-mango-chile": { price: 24900, why: "Probando receta nueva, danos tu opinión" },
 };
 
 /**

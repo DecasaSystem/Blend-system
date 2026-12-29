@@ -269,8 +269,11 @@ try {
         }),
       ]),
     );
-    const units = split?.lines?.reduce((n, x) => n + x.qty, 0) ?? 0;
-    check("la oferta del día no se salta su tope partiéndola en líneas", units <= 14, `${units} unidades`);
+    check(
+      "la oferta del día se cobra a su precio en todas las líneas",
+      split?.lines?.length === 10 && split.lines.every((x) => x.unitPrice === 14900 && x.qty === 20),
+      JSON.stringify(split?.lines?.map((l) => [l.qty, l.unitPrice])),
+    );
 
     const huge = await rowOf(
       await call("orders.placeOrder", [order({ lines: Array.from({ length: 400 }, () => line()) })]),
@@ -437,21 +440,20 @@ try {
       );
       const cheap = structuredClone(site);
       const dayId = cheap.dailyIds[0];
-      cheap.dailyOffer[dayId] = { price: 0, left: 5, why: "", prices: { chico: -9000 } };
+      cheap.dailyOffer[dayId] = { price: 0, why: "", prices: { chico: -9000 } };
       const day = await call("content.saveSiteContent", [cheap], { cookie: barra.cookie });
       check("ni un precio del día negativo en una medida", Boolean(day.value?.error), day.text);
       const broken = await call("content.saveKioskConfig", ["roto"], { cookie: barra.cookie });
       check("el quiosco dañado no se guarda", broken.failed || Boolean(broken.value?.error), broken.text);
 
-      // Las unidades del día son sólo de las medidas en oferta.
       const two = structuredClone(site);
       const p = two.products.find((x) => x.id === dayId);
-      two.dailyOffer[dayId] = { price: 0, left: 2, why: "", prices: { chico: 9000 } };
+      two.dailyOffer[dayId] = { price: 0, why: "", prices: { chico: 9000 } };
       await call("content.saveSiteContent", [two], { cookie: barra.cookie });
       const dia = (size, qty) => line({ productId: p.id, keySuffix: "dia", qty, options: { ...line().options, size } });
       const mix = await rowOf(await call("orders.placeOrder", [order({ lines: [dia("grande", 3), dia("chico", 2)] })]));
       check(
-        "el precio del día sólo vale en su medida y no gasta unidades en otra",
+        "el precio del día sólo vale en su medida",
         mix?.lines[0].qty === 3 && mix.lines[0].unitPrice > 9000 && mix.lines[1].qty === 2 && mix.lines[1].unitPrice === 9000,
         JSON.stringify(mix?.lines?.map((l) => [l.qty, l.unitPrice])),
       );

@@ -1,6 +1,6 @@
 "use client";
 
-import { MaybeMoney, Num, Panel, Select, Text } from "./fields";
+import { MaybeMoney, Panel, Select, Text } from "./fields";
 import { Photo } from "./ContentHome";
 import { badOffers, daySizes, money, salePrice, sizesFor } from "@/lib/cart";
 import type { Product } from "@/lib/content";
@@ -42,7 +42,7 @@ export default function DailyEditor({
       dailyOffer:
         !p || dailyOffer[id]
           ? dailyOffer
-          : { ...dailyOffer, [id]: { price: 0, prices: cutAll(p, 15), left: 20, why: "" } },
+          : { ...dailyOffer, [id]: { price: 0, prices: cutAll(p, 15), why: "" } },
     });
   };
 
@@ -51,7 +51,7 @@ export default function DailyEditor({
       {[0, 1, 2].map((slot) => {
         const id = dailyIds[slot] ?? "";
         const product = products.find((p) => p.id === id);
-        const offer: DailyOffer = dailyOffer[id] ?? { price: 0, prices: {}, left: 0, why: "" };
+        const offer: DailyOffer = dailyOffer[id] ?? { price: 0, prices: {}, why: "" };
         const set = (patch: Partial<DailyOffer>) =>
           onChange({ dailyIds, dailyOffer: { ...dailyOffer, [id]: { ...offer, ...patch } } });
         const deals = product ? daySizes(product, offer, draft) : [];
@@ -160,11 +160,6 @@ export default function DailyEditor({
                     </>
                   )}
                 </div>
-                <Num
-                  label="Cuántas quedan, entre todas las medidas"
-                  value={offer.left}
-                  onChange={(v) => set({ left: v })}
-                />
                 <Text
                   label="Por qué está de oferta (opcional)"
                   value={offer.why}

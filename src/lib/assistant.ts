@@ -100,7 +100,7 @@ export function buildInstructions(site: SiteContent, ctx: AssistantContext): str
       const hoy = daySizes(p, oferta, site);
       if (oferta && hoy.length > 0) {
         bits.push(
-          `DEL DÍA, sólo en estos tamaños: ${hoy.map((x) => `${x.size.label.toLowerCase()} (${x.size.volume}) ${money(x.price)}`).join(" / ")}, quedan ${oferta.left}${oferta.why ? ` (${oferta.why})` : ""}`,
+          `DEL DÍA, sólo en estos tamaños: ${hoy.map((x) => `${x.size.label.toLowerCase()} (${x.size.volume}) ${money(x.price)}`).join(" / ")}${oferta.why ? ` (${oferta.why})` : ""}`,
         );
       }
       return `- ${bits.join(" · ")}`;
@@ -339,7 +339,7 @@ export function resolveCall(
       const size = site.sizes.find((s) => s.id === sizeId);
       // El mismo precio que le pone el navegador al agregarla.
       const offer = site.dailyIds.includes(p.id) ? site.dailyOffer[p.id] : null;
-      const today = offer && offer.left > 0 ? dayPrice(p, offer, sizeId, site) : null;
+      const today = dayPrice(p, offer, sizeId, site);
       return {
         action: { name, productId: p.id, sizeId, qty },
         output: `Hecho: ${qty}× ${p.name}${size ? ` ${size.label.toLowerCase()}` : ""} en el carrito, a ${money(today ?? salePrice(p, sizeId, site).price)} cada una.${

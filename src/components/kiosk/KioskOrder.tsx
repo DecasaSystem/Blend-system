@@ -519,7 +519,7 @@ export default function KioskOrder({
           {productos.map((p) => {
             // En el botón del día va su precio de oferta, igual que en la tienda.
             const offer = activa?.useDaily ? site.dailyOffer[p.id] : undefined;
-            const deal = offer && offer.left > 0 ? dayDeal(p, offer, site) : null;
+            const deal = offer ? dayDeal(p, offer, site) : null;
             const promo = deal ? null : productDiscount(p, site);
             const sale = deal
               ? { price: deal.first.price, list: deal.first.list, discount: null }

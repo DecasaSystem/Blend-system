@@ -10,7 +10,7 @@ export const PARTS = [
   {
     id: "dia",
     label: "Del día",
-    what: "Las tres ofertas de hoy, con su precio y cuántas quedan.",
+    what: "Las tres ofertas de hoy, con el precio de cada medida.",
     where: "Portada",
     href: "/#del-dia",
   },
