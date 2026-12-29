@@ -196,14 +196,17 @@ export default function ProductSheet() {
             ve qué se está armando. En PC va a la izquierda; en el teléfono,
             arriba y compacta para dejarle sitio a las opciones. */}
         <div className="flex min-h-0 flex-1 flex-col sm:grid sm:grid-cols-[0.85fr_1.15fr] sm:grid-rows-[minmax(0,1fr)]">
-          <div className="flex shrink-0 items-center gap-4 border-b-[1.5px] border-ink/10 px-5 py-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:justify-center sm:gap-5 sm:overflow-y-auto sm:border-b-0 sm:border-r-[1.5px] sm:p-7">
+          <div className="flex shrink-0 items-center gap-4 border-b-[1.5px] border-ink/10 px-5 py-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-5 sm:[justify-content:safe_center] sm:overflow-y-auto sm:border-b-0 sm:border-r-[1.5px] sm:p-7">
+            {/* En PC la foto se queda con el alto que deje el texto, hasta 20rem: si
+                midiera siempre lo mismo, en una pantalla bajita no cabrían los dos
+                y el vaso salía cortado por arriba. */}
             <div
-              className="stand w-[5.25rem] shrink-0 sm:mx-auto sm:w-[min(100%,15rem,32svh)]"
+              className="stand w-[5.25rem] shrink-0 sm:min-h-[9rem] sm:w-full sm:shrink sm:basis-[20rem]"
               style={{ filter: "drop-shadow(4px 6px 0 rgba(27,11,46,0.10))" }}
             >
               {/* El vaso crece con el tamaño que se elige. */}
               <div
-                className="origin-bottom transition-transform duration-200 ease-[var(--ease-pop)]"
+                className="origin-bottom transition-transform sm:flex sm:h-full sm:justify-center duration-200 ease-[var(--ease-pop)]"
                 style={{ transform: `scale(${vesselScale})` }}
               >
                 <VesselArt
@@ -216,7 +219,7 @@ export default function ProductSheet() {
                   sizes="(max-width: 639px) 100px, 240px"
                   eager
                   preview
-                  className="h-auto w-full"
+                  className="h-auto w-full sm:h-full sm:w-auto"
                   alt={product.name}
                 />
               </div>
