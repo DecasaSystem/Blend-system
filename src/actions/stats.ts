@@ -4,6 +4,7 @@ import { and, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { SIDE } from "@/lib/cart";
+import { paidAtTerminal } from "@/lib/orders";
 import { requireStaff } from "@/lib/session";
 import { loadSiteContent } from "./content";
 
@@ -131,6 +132,7 @@ export async function loadStats(dias: number): Promise<Stats> {
       mode: orders.mode,
       storeId: orders.storeId,
       payment: orders.payment,
+      paymentMethod: orders.paymentMethod,
     })
     .from(orders)
     .where(
@@ -161,7 +163,7 @@ export async function loadStats(dias: number): Promise<Stats> {
   const bases = new Map<string, { valor: number; extra: number }>();
   const tiendas = new Map<string, { valor: number; extra: number }>();
   const modo = { envio: 0, recoger: 0 };
-  const pago = { tarjeta: 0, efectivo: 0, pendiente: 0 };
+  const pago = { tarjeta: 0, datafono: 0, efectivo: 0, pendiente: 0 };
 
   let ventas = 0;
   let unidades = 0;
@@ -178,7 +180,7 @@ export async function loadStats(dias: number): Promise<Stats> {
 
     horas[horaLocal(o.createdAt)].pedidos += 1;
     modo[o.mode] += 1;
-    pago[o.payment] += 1;
+    pago[paidAtTerminal(o) ? "datafono" : o.payment] += 1;
 
     const tienda = site.stores.find((s) => s.id === o.storeId)?.name ?? o.storeId;
     suma(tiendas, tienda, 1, o.total);
@@ -241,6 +243,7 @@ export async function loadStats(dias: number): Promise<Stats> {
     ],
     pago: [
       { nombre: "En línea", valor: pago.tarjeta },
+      ...(pago.datafono ? [{ nombre: "Datáfono", valor: pago.datafono }] : []),
       { nombre: "Efectivo", valor: pago.efectivo },
       { nombre: "Sin pagar", valor: pago.pendiente },
     ],

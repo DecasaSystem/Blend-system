@@ -4,7 +4,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { kioskSessions, settings, KIOSK_PASSWORD, KIOSK_TRANSFER } from "@/db/schema";
+import { kioskSessions, settings, KIOSK_PASSWORD, KIOSK_TERMINAL, KIOSK_TRANSFER } from "@/db/schema";
+import { terminalEnabled } from "@/lib/bold-terminal";
+import { cleanDatafono, hasDatafono, NO_DATAFONO, type DatafonoConfig } from "@/lib/datafono";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { canTransfer, cleanTransfer, NO_TRANSFER, type TransferInfo } from "@/lib/transfer";
 
@@ -68,17 +70,39 @@ export async function checkKioskPassword(password: string) {
   return ok && Boolean(row?.value);
 }
 
-/** La llave y la cuenta del quiosco, y quién las puso por última vez. */
-export async function getKioskTransfer(): Promise<{ info: TransferInfo; by: string | null; at: number | null }> {
-  const [row] = await db.select().from(settings).where(eq(settings.key, KIOSK_TRANSFER)).limit(1);
-  if (!row) return { info: NO_TRANSFER, by: null, at: null };
+/** Un ajuste guardado en JSON, y quién lo puso por última vez. */
+async function readSetting(key: string): Promise<{ raw: unknown; by: string | null; at: number | null }> {
+  const [row] = await db.select().from(settings).where(eq(settings.key, key)).limit(1);
+  if (!row) return { raw: null, by: null, at: null };
   let raw: unknown = null;
   try {
     raw = JSON.parse(row.value);
   } catch {
     /* dañado: como si no hubiera */
   }
-  return { info: cleanTransfer(raw), by: row.updatedBy, at: row.updatedAt.getTime() };
+  return { raw, by: row.updatedBy, at: row.updatedAt.getTime() };
+}
+
+/** Lo guarda; con `null`, lo quita. */
+async function writeSetting(key: string, info: unknown, by: string) {
+  if (info === null) {
+    await db.delete(settings).where(eq(settings.key, key));
+    return;
+  }
+  const value = JSON.stringify(info);
+  await db
+    .insert(settings)
+    .values({ key, value, updatedBy: by })
+    .onConflictDoUpdate({
+      target: settings.key,
+      set: { value, updatedAt: new Date(), updatedBy: by },
+    });
+}
+
+/** La llave y la cuenta del quiosco, y quién las puso por última vez. */
+export async function getKioskTransfer(): Promise<{ info: TransferInfo; by: string | null; at: number | null }> {
+  const { raw, by, at } = await readSetting(KIOSK_TRANSFER);
+  return { info: raw ? cleanTransfer(raw) : NO_TRANSFER, by, at };
 }
 
 /** Lo que enseña la tablet. Si no se puede leer, el cliente pide los datos en la caja. */
@@ -91,19 +115,25 @@ export async function kioskTransferOrNull(): Promise<TransferInfo | null> {
   }
 }
 
-export async function setKioskTransfer(info: TransferInfo, by: string) {
-  if (!canTransfer(info)) {
-    await db.delete(settings).where(eq(settings.key, KIOSK_TRANSFER));
-    return;
+export const setKioskTransfer = (info: TransferInfo, by: string) =>
+  writeSetting(KIOSK_TRANSFER, canTransfer(info) ? info : null, by);
+
+export async function getKioskTerminal(): Promise<{ info: DatafonoConfig; by: string | null; at: number | null }> {
+  const { raw, by, at } = await readSetting(KIOSK_TERMINAL);
+  return { info: raw ? cleanDatafono(raw) : NO_DATAFONO, by, at };
+}
+
+export const setKioskTerminal = (info: DatafonoConfig, by: string) =>
+  writeSetting(KIOSK_TERMINAL, hasDatafono(info) ? info : null, by);
+
+/** Si en esta sede la tablet puede cobrar en el datáfono. Ante la duda, no: se paga en la caja. */
+export async function kioskHasTerminal(storeId: string | undefined): Promise<boolean> {
+  if (!storeId || !terminalEnabled()) return false;
+  try {
+    return Object.hasOwn((await getKioskTerminal()).info.stores, storeId);
+  } catch {
+    return false;
   }
-  const value = JSON.stringify(info);
-  await db
-    .insert(settings)
-    .values({ key: KIOSK_TRANSFER, value, updatedBy: by })
-    .onConflictDoUpdate({
-      target: settings.key,
-      set: { value, updatedAt: new Date(), updatedBy: by },
-    });
 }
 
 export async function createKioskSession(storeId: string, label: string) {

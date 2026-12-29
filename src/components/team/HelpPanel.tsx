@@ -778,7 +778,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               <Ul>
                 <li>
                   <b>Efectivo y tarjeta:</b> la tablet le da su número y lo manda a la caja, con el
-                  valor. Allá le cobras.
+                  valor. Allá le cobras. La tarjeta se paga ahí mismo si conectaste el datáfono.
                 </li>
                 <li>
                   <b>Transferencia:</b> la tablet le muestra tu QR, tu llave o tu cuenta, y el valor. El
@@ -789,6 +789,28 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 <li>
                   El QR, la llave y la cuenta los pone un administrador en <b>Quiosco → 3. Pago → Datos
                   para transferir</b>. Si no hay, la tablet le dice al cliente que los pida en la caja.
+                </li>
+              </Ul>
+            </Card>
+            <Card title="Tarjeta en el datáfono, desde la tablet">
+              <Ul>
+                <li>
+                  Un administrador lo conecta en <b>Quiosco → 3. Pago → Cobrar con el datáfono</b>. Desde
+                  ahí, quien elige tarjeta ve el valor en el datáfono y paga sin ir a la caja. El
+                  pedido llega como <b>Pagado con datáfono</b>.
+                </li>
+                <li>
+                  El datáfono tiene que estar encendido, con internet y con la app de Bold abierta. Si
+                  dice «POS Desconectado», bloquéalo y desbloquéalo.
+                </li>
+                <li>
+                  <b>Si está ocupado o falla</b>, la tablet le da su número al cliente y lo manda a la
+                  caja. Cóbrale como siempre.
+                </li>
+                <li>
+                  <b>Un cobro que quedó en el datáfono</b> no se quita solo: cancélalo ahí antes de
+                  cobrarle a otro. Si alguien lo paga después, el pedido se marca pagado y no hay que
+                  cobrarlo otra vez.
                 </li>
               </Ul>
             </Card>

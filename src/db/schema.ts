@@ -130,7 +130,8 @@ export const orders = pgTable(
     /** Cuándo se confirmó el cobro. Nulo mientras no esté pagado. */
     paidAt: timestamp("paid_at", { withTimezone: true }),
     /**
-     * El id que la pasarela le dio al cobro (en Bold, el link `LNK_…`). Es lo
+     * El id que la pasarela le dio al cobro (en Bold, el link `LNK_…`), o la
+     * referencia `DTF-…` con la que se mandó al datáfono. Es lo
      * que viene en el webhook y con lo que se consulta el estado al volver.
      * Nulo si no se pagó en línea.
      */
@@ -284,6 +285,8 @@ export const ORDER_COUNTER = "pedidos";
 export const KIOSK_PASSWORD = "kiosk.password";
 /** A dónde transfieren los clientes del quiosco, en JSON (ver `lib/transfer.ts`). */
 export const KIOSK_TRANSFER = "kiosk.transfer";
+/** El datáfono de cada sede, en JSON (ver `lib/datafono.ts`). */
+export const KIOSK_TERMINAL = "kiosk.terminal";
 
 /**
  * Chat entre el cliente y la barra.

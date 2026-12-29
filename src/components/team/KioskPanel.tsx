@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import qrcode from "qrcode-generator";
 import { CupLoader } from "@/components/CupLoader";
 import PanelHead from "./PanelHead";
+import KioskTerminalEditor from "./KioskTerminalEditor";
 import { Color, Media, Row, Text } from "./editor/fields";
 import { reloadIfStale } from "./useOrders";
 import { useSite } from "../SiteProvider";
@@ -16,11 +17,13 @@ import {
   saveKioskTransfer,
   type KioskAdminResult,
   type KioskRow,
+  type KioskTerminalRow,
   type KioskTransferRow,
 } from "@/actions/kiosk";
 import { KIOSK_FLAT, type KioskCategory, type KioskConfig } from "@/lib/content";
 import { kioskGroup, kioskProducts } from "@/lib/kiosk-menu";
 import { fromPrice, money } from "@/lib/cart";
+import { hasDatafono } from "@/lib/datafono";
 import { isVideoUrl, mediaUrl } from "@/lib/media";
 import type { SessionUser } from "@/lib/session";
 import type { SiteContent } from "@/lib/site";
@@ -34,7 +37,7 @@ import { canTransfer, cleanTransfer, isQrUrl, transferProblem, type TransferInfo
  * dibujo de la propia tablet, para que no haya que imaginarse nada.
  */
 
-type Estado = { activo: boolean; pantallas: KioskRow[]; transferencia: KioskTransferRow };
+type Estado = { activo: boolean; pantallas: KioskRow[]; transferencia: KioskTransferRow; datafono: KioskTerminalRow };
 
 const count = (n: number) => (n === 1 ? "1 producto" : `${n} productos`);
 const when = (ms: number) =>
@@ -177,6 +180,7 @@ export default function KioskPanel({
         site={site}
         onOpenContent={onOpenContent}
         transferencia={status?.transferencia ?? null}
+        datafono={status?.datafono ?? null}
         admin={admin}
         pending={pending}
         run={run}
@@ -531,6 +535,7 @@ function Screens({
   site,
   onOpenContent,
   transferencia,
+  datafono,
   admin,
   pending,
   run,
@@ -541,6 +546,7 @@ function Screens({
   onOpenContent: (part: string) => void;
   /** Null mientras se consulta. */
   transferencia: KioskTransferRow | null;
+  datafono: KioskTerminalRow | null;
   admin: boolean;
   pending: boolean;
   run: (action: () => Promise<KioskAdminResult>, after?: () => void) => void;
@@ -599,7 +605,13 @@ function Screens({
                 onPick={setBoxId}
               />
             ) : null}
-            {screen === "pago" ? <PayScreen online={draft.payOnline} transfer={canTransfer(transferencia?.info)} /> : null}
+            {screen === "pago" ? (
+              <PayScreen
+                online={draft.payOnline}
+                terminal={Boolean(datafono?.llaves && hasDatafono(datafono.info))}
+                transfer={canTransfer(transferencia?.info)}
+              />
+            ) : null}
           </Tablet>
         </div>
 
@@ -651,9 +663,21 @@ function Screens({
                 </span>
               </label>
               <p className="border-t-[1.5px] border-ink/12 pt-4 leading-snug text-ink/75">
-                Con las otras tres el pedido te llega «Sin pagar», con la forma de pago que eligió, y
-                lo cobras en la caja. Esas siempre están.
+                {datafono?.llaves && hasDatafono(datafono.info)
+                  ? "Efectivo y transferencia te llegan"
+                  : "Tarjeta, efectivo y transferencia te llegan"}{" "}
+                «Sin pagar», con la forma de pago que eligió, y lo cobras en la caja. Siempre están.
               </p>
+              {datafono ? (
+                <KioskTerminalEditor
+                  key={`${datafono.at}-${JSON.stringify(datafono.info)}`}
+                  saved={datafono}
+                  stores={site.stores}
+                  admin={admin}
+                  pending={pending}
+                  run={run}
+                />
+              ) : null}
               {transferencia ? (
                 <TransferEditor
                   // Si alguien la cambió desde otro aparato, se vuelve a cargar.
@@ -895,10 +919,10 @@ function TransferEditor({
   );
 }
 
-function PayScreen({ online, transfer }: { online: boolean; transfer: boolean }) {
+function PayScreen({ online, terminal, transfer }: { online: boolean; terminal: boolean; transfer: boolean }) {
   const ways = [
     ["📲", "Desde el celular", online],
-    ["💳", "Tarjeta", true],
+    ["💳", terminal ? "Tarjeta, en el datáfono" : "Tarjeta", true],
     ["💵", "Efectivo", true],
     ["📱", transfer ? "Transferencia, con tus datos" : "Transferencia", true],
   ] as const;

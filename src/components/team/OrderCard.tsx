@@ -8,6 +8,7 @@ import {
   formatClock,
   LATE_AFTER,
   nextStatus,
+  paidAtTerminal,
   prevStatus,
   STATUS_ACTION,
   STATUS_COLOR,
@@ -198,7 +199,9 @@ function OrderCard({
           }`}
         >
           {paid
-            ? PAYMENT_LABEL[order.payment]
+            ? paidAtTerminal(order)
+              ? "Pagado con datáfono"
+              : PAYMENT_LABEL[order.payment]
             : order.paymentMethod === "transferencia"
               ? "Sin pagar, pide el comprobante de la transferencia"
               : `Sin pagar${order.paymentMethod ? `, paga con ${METHOD_LABEL[order.paymentMethod]}` : ""}`}

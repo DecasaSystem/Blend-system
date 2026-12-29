@@ -7,6 +7,7 @@ import { kioskCancelPayment, kioskPaymentStatus } from "@/actions/kiosk";
 import type { ReturnState } from "@/lib/settle-payment";
 import { money } from "@/lib/cart";
 import { Aviso } from "./KioskCheckout";
+import Datafono from "./Datafono";
 import KioskStill from "./KioskStill";
 import { Frame, Icon } from "./ui";
 
@@ -21,6 +22,9 @@ import { Frame, Icon } from "./ui";
  * cambiar de idea y pagar en la barra. Si el pago falla, se puede intentar otra
  * vez sin volver a armar el pedido.
  *
+ * Con `datafono` el cobro ya salió en el del mostrador: es la misma espera, con
+ * el datáfono en vez del QR.
+ *
  * Si nadie hace nada durante un rato —se fue sin pagar—, la pantalla avisa y
  * vuelve al inicio sola. El pedido queda esperando: si lo paga desde el celular
  * más tarde, entra igual a la barra; si no, caduca.
@@ -32,6 +36,7 @@ const ABANDONO = 220; // segundos sin tocar nada antes del aviso, que dura otros
 export default function KioskPay({
   orderId,
   url,
+  datafono = false,
   total,
   tienda,
   salida,
@@ -46,6 +51,8 @@ export default function KioskPay({
   orderId: string;
   /** El link de Bold. Falta si la tablet vuelve de Bold sin haber pagado. */
   url?: string;
+  /** Se está cobrando en el datáfono, no con un link. */
+  datafono?: boolean;
   total: number;
   tienda: string;
   salida: React.ReactNode;
@@ -105,7 +112,7 @@ export default function KioskPay({
   const pendiente = state === "pending";
   // Sin link no hay QR que enseñar: la tablet volvió de Bold sin que el
   // cliente pagara, y queda intentarlo otra vez, la barra o cancelar.
-  const fallido = state === "failed" || (!url && !pendiente);
+  const fallido = state === "failed" || (!url && !datafono && !pendiente);
   const quieto = ocupado || cancelando;
 
   return (
@@ -126,6 +133,8 @@ export default function KioskPay({
             </div>
           ) : null}
 
+          {datafono && !fallido ? <Datafono total={total} /> : null}
+
           <div className="min-w-0 max-w-xl portrait:contents">
             <div className="portrait:order-1 portrait:text-center">
               <p className="text-xl text-ink/75">Pedido {orderId}</p>
@@ -134,7 +143,9 @@ export default function KioskPay({
                   ? "El pago no se completó"
                   : pendiente
                     ? "Tu banco está confirmando"
-                    : "Paga desde tu celular"}
+                    : datafono
+                      ? "Paga en el datáfono"
+                      : "Paga desde tu celular"}
               </h1>
               <p className="mt-4 flex items-baseline gap-4 portrait:justify-center">
                 <span className="text-2xl">Total</span>
@@ -156,11 +167,18 @@ export default function KioskPay({
                 </p>
               ) : (
                 <ol className="grid gap-3.5 text-xl leading-snug">
-                  {[
-                    "Abre la cámara de tu celular y apunta al código.",
-                    "Elige Nequi, Bancolombia, PSE o tarjeta.",
-                    "Paga y mira esta pantalla: aquí sale tu número.",
-                  ].map((s, i) => (
+                  {(datafono
+                    ? [
+                        "Mira que el datáfono muestre el mismo total.",
+                        "Acerca o inserta tu tarjeta ahí.",
+                        "Espera aquí: cuando pase, sale tu número.",
+                      ]
+                    : [
+                        "Abre la cámara de tu celular y apunta al código.",
+                        "Elige Nequi, Bancolombia, PSE o tarjeta.",
+                        "Paga y mira esta pantalla: aquí sale tu número.",
+                      ]
+                  ).map((s, i) => (
                     <li key={i} className="flex items-center gap-4">
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-[1.5px] border-ink bg-white text-lg font-semibold">
                         {i + 1}
@@ -184,6 +202,12 @@ export default function KioskPay({
                     : pendiente
                       ? "Esperando al banco…"
                       : "Esperando tu pago…"}
+                </p>
+              ) : null}
+              {datafono && !fallido ? (
+                <p className="mt-3 text-lg leading-snug text-ink/75">
+                  ¿Ya pagaste y esto no cambia? Muestra el recibo en la caja. Si cancelas, hazlo también en el
+                  datáfono.
                 </p>
               ) : null}
 
@@ -243,11 +267,14 @@ export default function KioskPay({
         text={
           fallido
             ? "Vamos a dejarle la pantalla al siguiente."
-            : "Si ya pagaste, tu pedido llega igual a la barra. Vamos a dejarle la pantalla al siguiente."
+            : datafono
+              ? "Si ya pagaste, tu pedido llega igual a la barra. Si no, cancela también en el datáfono."
+              : "Si ya pagaste, tu pedido llega igual a la barra. Vamos a dejarle la pantalla al siguiente."
         }
         stay="Necesito más tiempo"
         leave="Volver al inicio"
-        onLeave={onCancel}
+        // Al irse se suelta el datáfono, que si no queda apartado para este pedido.
+        onLeave={datafono && !fallido ? cancelar : onCancel}
       />
     </Frame>
   );

@@ -6,7 +6,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Cobros en línea — Bold (Colombia): tarjeta, PSE, Nequi y Botón Bancolombia,
  * todos por la misma página de pago de Bold.
  *
- * Todo lo que sabe la app sobre la pasarela está en este archivo. El checkout
+ * Todo lo que sabe la app sobre la pasarela está en este archivo; el cobro en
+ * el datáfono del mostrador, en `bold-terminal.ts`. El checkout
  * llama a `startPayment`; el webhook y la página de vuelta llaman a
  * `readPaymentEvent` / `lookupPayment` y le pasan el resultado a
  * `settlePayment` (en `settle-payment.ts`). Nada más necesita saber qué
@@ -33,11 +34,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const apiKey = process.env.BOLD_API_KEY;
 /** "Llave secreta": firma los webhooks. Sólo en el servidor. */
 const secretKey = process.env.BOLD_SECRET_KEY;
+/** Los cobros del datáfono los firma otra: la secreta de «API datáfono». */
+const terminalSecretKey = process.env.BOLD_DATAFONO_SECRET_KEY;
 
-const CURRENCY = "COP";
+export const CURRENCY = "COP";
 
 /** La API de integraciones. `BOLD_API_BASE` sólo se usa en pruebas, contra un stub. */
-const API_BASE = (process.env.BOLD_API_BASE ?? "https://integrations.api.bold.co").replace(
+export const API_BASE = (process.env.BOLD_API_BASE ?? "https://integrations.api.bold.co").replace(
   /\/$/,
   "",
 );
@@ -54,17 +57,9 @@ export function paymentsEnabled() {
   return Boolean(apiKey);
 }
 
-/**
- * ¿Una firma buena prueba que el aviso es de Bold?
- *
- * En modo pruebas Bold firma con la llave vacía, y una firma con la llave vacía
- * la hace cualquiera. Si en producción quedara `BOLD_SECRET_KEY=` sin rellenar,
- * bastaría un POST para marcar un pedido como pagado. Sin llave de verdad el
- * aviso vale sólo como «ve y pregunta»: manda lo que conteste Bold.
- */
-export function signatureIsProof() {
-  return Boolean(secretKey);
-}
+/** Así empieza la referencia de un cobro de datáfono; la de un link, `LNK_`. */
+export const TERMINAL_REF = "DTF-";
+export const isTerminalRef = (ref: string) => ref.startsWith(TERMINAL_REF);
 
 export type PaymentInput = {
   /** El número de pedido. Viaja como `reference` del link. */
@@ -199,13 +194,13 @@ export async function lookupPayment(ref: string): Promise<PaymentLookup> {
   return { status, reference: ref, amount: data.total, transactionId: data.transaction_id };
 }
 
-type BoldEvent = {
+export type BoldEvent = {
   id?: string;
   type?: string;
   data?: {
     payment_id?: string;
-    amount?: { currency?: string; total?: number };
-    metadata?: { reference?: string };
+    amount?: { currency?: string; total?: number; tip?: number };
+    metadata?: { reference?: string | null };
   };
 };
 
@@ -227,20 +222,23 @@ const EVENT_STATUS: Record<string, PaymentStatus | null> = {
  * referencia y el monto incluidos—, así que no hay que volver a preguntar.
  *
  * Devuelve null si el aviso es legítimo pero no cambia nada del pedido.
+ *
+ * `proof` dice si la firma de verdad prueba que es de Bold. En modo pruebas
+ * firma con la llave vacía, y eso lo hace cualquiera: si en producción quedara
+ * una secreta sin rellenar, bastaría un POST para marcar un pedido como pagado.
+ * Sin llave de verdad el aviso vale sólo como «ve y pregunta».
  */
 export function readPaymentEvent(
   rawBody: string,
   signature: string | null,
-): PaymentLookup | null {
-  // En modo pruebas Bold firma con la llave vacía; en producción, nunca.
-  if (secretKey === undefined) throw new Error("Falta BOLD_SECRET_KEY.");
+): { payment: PaymentLookup; proof: boolean } | null {
+  const keys = [secretKey, terminalSecretKey].filter((k) => k !== undefined);
+  if (keys.length === 0) throw new Error("Falta BOLD_SECRET_KEY.");
   if (!signature) throw new Error("Aviso sin firma.");
 
-  const expected = createHmac("sha256", secretKey)
-    .update(Buffer.from(rawBody, "utf8").toString("base64"))
-    .digest("hex");
-
-  if (!sameHash(expected, signature)) throw new Error("Firma que no cuadra.");
+  const encoded = Buffer.from(rawBody, "utf8").toString("base64");
+  const key = keys.find((k) => sameHash(createHmac("sha256", k).update(encoded).digest("hex"), signature));
+  if (key === undefined) throw new Error("Firma que no cuadra.");
 
   let event: BoldEvent;
   try {
@@ -249,19 +247,28 @@ export function readPaymentEvent(
     throw new Error("Cuerpo del aviso ilegible.");
   }
 
-  const status = event.type ? EVENT_STATUS[event.type] : undefined;
-  if (!status) return null;
+  const payment = eventPayment(event);
+  return payment && { payment, proof: Boolean(key) };
+}
 
+/** Lo que dice un aviso de Bold sobre un cobro nuestro, o null si no va con nosotros. */
+export function eventPayment(event: BoldEvent): PaymentLookup | null {
+  const status = event.type ? EVENT_STATUS[event.type] : undefined;
   const reference = event.data?.metadata?.reference;
+  // Lo que la barra cobra a mano en el datáfono también avisa, sin referencia.
+  if (!status || !reference) return null;
+
   const amount = event.data?.amount?.total;
   const currency = event.data?.amount?.currency;
   // Diez mil de otra moneda no son diez mil pesos.
   if (currency && currency !== CURRENCY) throw new Error("El aviso viene en otra moneda.");
-  if (typeof reference !== "string" || !reference || typeof amount !== "number") {
+  if (typeof reference !== "string" || typeof amount !== "number") {
     throw new Error("El aviso no trae referencia o monto.");
   }
 
-  return { status, reference, amount, transactionId: event.data?.payment_id };
+  // En el datáfono el total incluye la propina, si el cliente dejó alguna.
+  const tip = isTerminalRef(reference) ? (event.data?.amount?.tip ?? 0) : 0;
+  return { status, reference, amount: amount - tip, transactionId: event.data?.payment_id };
 }
 
 /** Lo que se cobró tiene que ser lo que costaba el pedido. Los dos en pesos. */

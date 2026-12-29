@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Cuenta } from "./KioskReview";
 import { Icon, type IconName } from "./ui";
 
-/** Con qué se paga. Las tres últimas se cobran en la caja: aquí sólo se avisa. */
+/** Con qué se paga. Las tres últimas se cobran en la caja, salvo la tarjeta si hay datáfono. */
 export type Pago = "online" | "tarjeta" | "efectivo" | "transferencia";
 
 /** El nombre, solo en su pantalla: es lo único que se escribe y el teclado de la tablet tapa media. */
@@ -64,8 +64,11 @@ export function KioskName({
 
 const caja = (
   conDatos: boolean,
+  datafono: boolean,
 ): { id: Exclude<Pago, "online">; icon: IconName; name: string; note: string }[] => [
-  { id: "tarjeta", icon: "card", name: "Tarjeta", note: "En la caja te pasan el datáfono." },
+  ...(datafono
+    ? []
+    : [{ id: "tarjeta", icon: "card", name: "Tarjeta", note: "En la caja te pasan el datáfono." } as const]),
   { id: "efectivo", icon: "cash", name: "Efectivo", note: "Pasas a la caja y pagas ahí." },
   {
     id: "transferencia",
@@ -77,10 +80,27 @@ const caja = (
   },
 ];
 
-/** Cómo se paga: ahora desde el celular, o en la caja. Una sola decisión, y el total al lado. */
+/** Lo que se paga sin pasar por la caja. */
+const AHORA = [
+  {
+    id: "online",
+    icon: "phone",
+    name: "Ahora, desde tu celular",
+    note: "Nequi, Bancolombia, PSE o tarjeta. Escaneas un código y no haces fila en la caja.",
+  },
+  {
+    id: "tarjeta",
+    icon: "card",
+    name: "Con tarjeta, aquí mismo",
+    note: "El valor sale en el datáfono de al lado. Acercas tu tarjeta y listo.",
+  },
+] as const;
+
+/** Cómo se paga: ahora mismo, o en la caja. Una sola decisión, y el total al lado. */
 export function KioskMethod({
   nombre,
   enLinea,
+  datafono,
   conDatos,
   pago,
   onPago,
@@ -89,12 +109,16 @@ export function KioskMethod({
   nombre: string;
   /** Si se ofrece pagar ahora. */
   enLinea: boolean;
+  /** Si la tarjeta se cobra en el datáfono de al lado de la tablet. */
+  datafono: boolean;
   /** Si hay una llave o una cuenta que enseñar al elegir transferencia. */
   conDatos: boolean;
   pago: Pago;
   onPago: (p: Pago) => void;
   error: string | null;
 }) {
+  const ahora = AHORA.filter((m) => (m.id === "online" ? enLinea : datafono));
+  const enCaja = caja(conDatos, datafono);
   return (
     <div className="flex min-h-0 flex-1 portrait:flex-col">
       <div
@@ -105,43 +129,48 @@ export function KioskMethod({
         <h1 className="text-5xl">¿Cómo pagas?</h1>
         {error ? <Aviso>{error}</Aviso> : null}
 
-        {enLinea ? (
+        {ahora.map((m, i) => (
           <button
+            key={m.id}
             type="button"
             role="radio"
-            aria-checked={pago === "online"}
-            onClick={() => onPago("online")}
-            className={`mt-5 flex w-full items-center gap-6 rounded-[26px] border-[1.5px] p-6 text-left max-sm:gap-3 max-sm:p-4 ${
-              pago === "online"
+            aria-checked={pago === m.id}
+            onClick={() => onPago(m.id)}
+            className={`flex w-full items-center gap-6 rounded-[26px] border-[1.5px] text-left max-sm:gap-3 max-sm:p-4 ${
+              i ? "mt-3" : "mt-5"
+            } ${ahora.length > 1 ? "px-6 py-4" : "p-6"} ${
+              pago === m.id
                 ? "border-ink bg-mango shadow-[4px_5px_0_0_var(--color-ink)]"
                 : "border-ink/35 bg-white"
             }`}
           >
             <span className="grid h-24 w-20 shrink-0 place-items-center rounded-2xl border-[1.5px] border-ink bg-white max-sm:h-16 max-sm:w-14">
-              <Icon name="phone" className="h-14 w-14 max-sm:h-9 max-sm:w-9" />
+              <Icon name={m.icon} className="h-14 w-14 max-sm:h-9 max-sm:w-9" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="u-display block text-3xl">Ahora, desde tu celular</span>
-              <span className="mt-2 block text-xl leading-snug">
-                Nequi, Bancolombia, PSE o tarjeta. Escaneas un código y no haces fila en la caja.
-              </span>
+              <span className="u-display block text-3xl">{m.name}</span>
+              <span className="mt-2 block text-xl leading-snug">{m.note}</span>
             </span>
-            <Marca on={pago === "online"} />
+            <Marca on={pago === m.id} />
           </button>
-        ) : null}
+        ))}
 
-        <h2 className={`text-2xl ${enLinea ? "mt-7" : "mt-5"}`}>
-          {enLinea ? "O paga en la caja con" : "Pagas en la caja con"}
+        <h2 className={`text-2xl ${ahora.length ? "mt-6" : "mt-5"}`}>
+          {ahora.length ? "O paga en la caja con" : "Pagas en la caja con"}
         </h2>
-        <div className="mt-3 grid grid-cols-3 gap-3 max-sm:grid-cols-1">
-          {caja(conDatos).map((m) => (
+        <div
+          className={`mt-3 grid gap-3 max-sm:grid-cols-1 ${enCaja.length > 2 ? "grid-cols-3" : "grid-cols-2"}`}
+        >
+          {enCaja.map((m) => (
             <button
               key={m.id}
               type="button"
               role="radio"
               aria-checked={pago === m.id}
               onClick={() => onPago(m.id)}
-              className={`relative flex min-h-48 flex-col justify-between rounded-[26px] border-[1.5px] p-5 text-left max-sm:min-h-24 ${
+              className={`relative flex flex-col justify-between gap-2 rounded-[26px] border-[1.5px] p-5 text-left max-sm:min-h-24 ${
+                enCaja.length > 2 ? "min-h-48" : "min-h-40"
+              } ${
                 pago === m.id
                   ? "border-ink bg-mango shadow-[4px_5px_0_0_var(--color-ink)]"
                   : "border-ink/35 bg-white"

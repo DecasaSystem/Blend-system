@@ -106,6 +106,10 @@ export type Order = {
   outAt?: number | null;
 };
 
+/** Cobrado en el datáfono del mostrador, y no en línea: Bold confirma los dos igual. */
+export const paidAtTerminal = (o: { payment: Order["payment"]; paymentMethod?: string | null }) =>
+  o.payment === "tarjeta" && o.paymentMethod === "tarjeta";
+
 /** Lo que ve el cliente y la barra: «En camino» es «listo» con el repartidor ya en la calle. */
 export function displayStatus(order: Pick<Order, "status" | "mode" | "outAt">): string {
   if (order.mode === "envio" && order.status === "listo" && order.outAt) return "En camino";

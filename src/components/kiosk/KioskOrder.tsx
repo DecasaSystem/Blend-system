@@ -22,6 +22,7 @@ import {
   kioskPaymentStatus,
   placeKioskOrder,
   startKioskPayment,
+  startKioskTerminal,
 } from "@/actions/kiosk";
 import type { ReturnState } from "@/lib/settle-payment";
 import type { KioskConfig, Product } from "@/lib/content";
@@ -57,6 +58,7 @@ export default function KioskOrder({
   etiqueta,
   kiosk,
   pagosEnLinea = false,
+  datafono = false,
   transferencia = null,
   vuelta = null,
   prueba = false,
@@ -66,6 +68,8 @@ export default function KioskOrder({
   kiosk: KioskConfig;
   /** Si la pasarela está configurada y el equipo la habilitó para la tablet. */
   pagosEnLinea?: boolean;
+  /** Si la tarjeta se cobra en el datáfono de esta sede. */
+  datafono?: boolean;
   /** A dónde se transfiere, si el equipo lo puso. */
   transferencia?: TransferInfo | null;
   /** La tablet acaba de volver de Bold con este pedido en este estado. */
@@ -89,10 +93,11 @@ export default function KioskOrder({
   const [nombre, setNombre] = useState("");
   const [notas, setNotas] = useState("");
   const [pago, setPago] = useState<Pago>(pagoInicial);
-  /** El pedido que está esperando su cobro en línea, y su link. */
+  /** El pedido que está esperando su cobro: en línea, con su link, o en el datáfono. */
   const [cobro, setCobro] = useState<{
     id: string;
     url?: string;
+    datafono?: boolean;
     total: number;
     state: ReturnState;
   } | null>(vuelta && !pagadoAlVolver ? { id: vuelta.id, total: vuelta.total, state: vuelta.state } : null);
@@ -211,17 +216,36 @@ export default function KioskOrder({
     setPaso("cobro");
   };
 
+  const abrirDatafono = async () => {
+    const res = await startKioskTerminal(lines, nombre, notas, subtotal);
+    if ("error" in res) {
+      setError(res.error);
+      router.refresh();
+      return;
+    }
+    // El datáfono está ocupado o no contesta: el pedido ya salió, y se paga en la caja.
+    if (res.enCaja) {
+      return cerrar({ id: res.id, pagado: false, total: subtotal, nombre: nombre.trim(), pago: "tarjeta" });
+    }
+    setCobro({ id: res.id, datafono: true, total: subtotal, state: "open" });
+    setPaso("cobro");
+  };
+
+  const conDatafono = datafono && pago === "tarjeta";
+
   const enviar = () => {
     if (prueba) {
       return cerrar({
         id: "B-123",
-        pagado: pago === "online",
+        pagado: pago === "online" || conDatafono,
         total: subtotal,
         nombre: nombre.trim(),
         pago,
       });
     }
-    intentar(() => (pago === "online" ? abrirCobro() : aLaBarra(pago)));
+    intentar(() =>
+      pago === "online" ? abrirCobro() : conDatafono ? abrirDatafono() : aLaBarra(pago),
+    );
   };
 
   const pagado = useCallback(() => {
@@ -281,6 +305,7 @@ export default function KioskOrder({
         key={`${cobro.id}-${cobro.state}`}
         orderId={cobro.id}
         url={cobro.url}
+        datafono={cobro.datafono}
         total={cobro.total}
         tienda={tienda}
         salida={salida}
@@ -290,24 +315,26 @@ export default function KioskOrder({
         onPaid={pagado}
         onCounter={(fallido) =>
           intentar(async () => {
+            const metodo = cobro.datafono ? "tarjeta" : undefined;
             if (!fallido) {
-              const res = await kioskPayAtCounter(cobro.id);
+              const res = await kioskPayAtCounter(cobro.id, metodo);
               if ("ok" in res) {
                 return cerrar({
                   id: cobro.id,
-                  pagado: false,
+                  pagado: res.pagado,
                   total: cobro.total,
                   nombre: nombre.trim(),
+                  pago: metodo,
                 });
               }
             }
             // Un cobro rechazado ya cerró ese pedido: a la barra va uno nuevo.
-            if (await cerrarCobroAnterior()) await aLaBarra();
+            if (await cerrarCobroAnterior()) await aLaBarra(metodo);
           })
         }
         onRetry={() =>
           intentar(async () => {
-            if (await cerrarCobroAnterior()) await abrirCobro();
+            if (await cerrarCobroAnterior()) await (cobro.datafono ? abrirDatafono() : abrirCobro());
           })
         }
         onCancel={reiniciar}
@@ -381,9 +408,10 @@ export default function KioskOrder({
         >
           {pendiente ? (
             <>
-              <CupLoader /> {pago === "online" ? "Abriendo el pago…" : "Enviando…"}
+              <CupLoader />{" "}
+              {pago === "online" ? "Abriendo el pago…" : conDatafono ? "Enviando al datáfono…" : "Enviando…"}
             </>
-          ) : pago === "online" ? (
+          ) : pago === "online" || conDatafono ? (
             `Pagar ${money(subtotal)}`
           ) : (
             `Hacer el pedido · ${money(subtotal)}`
@@ -439,6 +467,7 @@ export default function KioskOrder({
           <KioskMethod
             nombre={nombre.trim()}
             enLinea={pagosEnLinea}
+            datafono={datafono}
             conDatos={transferencia !== null}
             pago={pago}
             onPago={setPago}

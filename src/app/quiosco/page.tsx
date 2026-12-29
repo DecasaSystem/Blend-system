@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import KioskLock from "@/components/kiosk/KioskLock";
 import KioskOrder from "@/components/kiosk/KioskOrder";
 import KioskTrial from "@/components/kiosk/KioskTrial";
-import { getKioskSession, kioskConfigured, kioskTransferOrNull } from "@/lib/kiosk";
+import { getKioskSession, kioskConfigured, kioskHasTerminal, kioskTransferOrNull } from "@/lib/kiosk";
 import { paymentsEnabled } from "@/lib/payments";
 import { resolveOrderReturn } from "@/lib/settle-payment";
 import { publishedSite } from "@/lib/site-data";
@@ -49,6 +49,7 @@ export default async function QuioscoPage({
     const user = await getSessionUser();
     if (!user || user.role === "repartidor") redirect("/equipo?ver=quiosco");
     const [site, transferencia] = await Promise.all([publishedSite(), kioskTransferOrNull()]);
+    const datafono = await kioskHasTerminal(site.stores[0]?.id);
     return (
       <KioskTrial>
         <KioskOrder
@@ -57,6 +58,7 @@ export default async function QuioscoPage({
           etiqueta="Prueba"
           kiosk={site.kiosk}
           pagosEnLinea={paymentsEnabled() && site.kiosk.payOnline}
+          datafono={datafono}
           transferencia={transferencia}
         />
       </KioskTrial>
@@ -89,7 +91,10 @@ export default async function QuioscoPage({
   // La tablet volviendo de Bold: se resuelve el pedido aquí, como en la tienda.
   const vuelta = pedido ? await resolveOrderReturn(pedido) : null;
   // Sólo se le manda a una tablet desbloqueada: no sale en la web.
-  const transferencia = await kioskTransferOrNull();
+  const [transferencia, datafono] = await Promise.all([
+    kioskTransferOrNull(),
+    kioskHasTerminal(sesion.storeId),
+  ]);
 
   const tienda = site.stores.find((s) => s.id === sesion.storeId);
   return (
@@ -98,6 +103,7 @@ export default async function QuioscoPage({
       etiqueta={sesion.label}
       kiosk={site.kiosk}
       pagosEnLinea={paymentsEnabled() && site.kiosk.payOnline}
+      datafono={datafono}
       transferencia={transferencia}
       vuelta={
         vuelta?.order

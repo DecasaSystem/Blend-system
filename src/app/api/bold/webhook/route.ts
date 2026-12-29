@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { lookupPayment, readPaymentEvent, signatureIsProof } from "@/lib/payments";
+import { readPaymentEvent } from "@/lib/payments";
 import { safeError } from "@/lib/safe-error";
-import { settlePayment } from "@/lib/settle-payment";
+import { askBold, settlePayment } from "@/lib/settle-payment";
 
 /**
  * Aviso de Bold cuando una venta se aprueba o se rechaza.
@@ -27,9 +27,9 @@ export async function POST(request: Request) {
   // El cuerpo se lee en crudo: la firma se calcula sobre lo que llegó.
   const raw = await request.text();
 
-  let payment;
+  let event;
   try {
-    payment = readPaymentEvent(raw, request.headers.get("x-bold-signature"));
+    event = readPaymentEvent(raw, request.headers.get("x-bold-signature"));
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn("[bold] aviso rechazado:", message);
@@ -39,10 +39,10 @@ export async function POST(request: Request) {
   // Un evento que no interesa (una anulación, por ejemplo) igual responde 200:
   // si no, Bold lo reintenta durante un día. Lo mismo con un monto que no
   // cuadra: queda en el log, no en una cola de reintentos.
-  if (!payment) return NextResponse.json({ ok: true });
+  if (!event) return NextResponse.json({ ok: true });
 
   try {
-    await settlePayment(signatureIsProof() ? payment : await lookupPayment(payment.reference));
+    await settlePayment(event.proof ? event.payment : await askBold(event.payment.reference));
   } catch (err) {
     // La base no respondió: se pide reintento. Marcar el pedido como pagado
     // sin poder guardarlo sería peor que esperar quince minutos.

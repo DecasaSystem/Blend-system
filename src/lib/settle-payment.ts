@@ -6,8 +6,11 @@ import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { pushToStaff } from "@/lib/push";
 import { safeError } from "@/lib/safe-error";
+import { lookupTerminal, terminalEnabled } from "@/lib/bold-terminal";
+import { tooMany } from "@/lib/rate-limit";
 import {
   amountMatches,
+  isTerminalRef,
   lookupPayment,
   PAYMENT_WINDOW_MINUTES,
   paymentsEnabled,
@@ -37,6 +40,18 @@ export type Settlement =
   | "open"
   /** No hay pedido con esa referencia, o el monto no cuadra: no se toca nada. */
   | "ignored";
+
+/** La fuente de verdad de un cobro, sea un link o el datáfono. */
+export const askBold = (ref: string) => (isTerminalRef(ref) ? lookupTerminal(ref) : lookupPayment(ref));
+
+/**
+ * El datáfono avisa por el webhook; preguntar es sólo el respaldo, y Bold
+ * bloquea a quien pregunta de más. La tablet mira cada pocos segundos, así que
+ * a Bold se llega como mucho cada quince, y no antes de que dé tiempo a pagar.
+ */
+const RESPALDO_MS = 15_000;
+const tooSoon = async (orderId: string, createdAt: Date) =>
+  Date.now() - createdAt.getTime() < RESPALDO_MS || tooMany("datafono", orderId, 1, RESPALDO_MS);
 
 export async function settlePayment(tx: PaymentLookup): Promise<Settlement> {
   // Bold manda como referencia el id del link (`LNK_…`), que es lo que se
@@ -76,12 +91,12 @@ export async function settlePayment(tx: PaymentLookup): Promise<Settlement> {
       .update(orders)
       .set({ status: "nuevo", statusAt: new Date(), paidAt: new Date(), payment: "tarjeta" })
       .where(and(eq(orders.id, order.id), inArray(orders.status, ["pago", "fallido"])))
-      .returning({ id: orders.id, mode: orders.mode, total: orders.total });
+      .returning({ id: orders.id, mode: orders.mode, total: orders.total, ref: orders.paymentRef });
     if (moved.length > 0) {
       const [o] = moved;
       after(() =>
         pushToStaff({
-          title: `Pedido nuevo ${o.id} · pagado en línea`,
+          title: `Pedido nuevo ${o.id} · ${isTerminalRef(o.ref ?? "") ? "pagado en el datáfono" : "pagado en línea"}`,
           body: `${o.mode === "envio" ? "Domicilio" : "Recoger"} · ${o.total.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 })}`,
           url: "/equipo",
           tag: `nuevo-${o.id}`,
@@ -177,10 +192,10 @@ export async function resolveOrderReturn(orderId: string): Promise<{
 
   let state: ReturnState = row.status === "pago" ? "waiting" : "confirmed";
 
-  if (row.status === "pago" && paymentsEnabled()) {
-    if (row.paymentRef) {
+  if (row.status === "pago" && (paymentsEnabled() || terminalEnabled())) {
+    if (row.paymentRef && !(isTerminalRef(row.paymentRef) && (await tooSoon(row.id, row.createdAt)))) {
       try {
-        const result = await settlePayment(await lookupPayment(row.paymentRef));
+        const result = await settlePayment(await askBold(row.paymentRef));
         if (result === "pending" || result === "open") state = result;
       } catch (err) {
         // Bold no respondió: se queda en "esperando" y el webhook remata.
