@@ -4,7 +4,7 @@ import { siteOrigin } from "@/lib/seo";
 /**
  * sitemap.xml: sólo lo indexable.
  *
- * Las cuatro páginas de la tienda; las demás rutas son compra, cuentas, equipo
+ * Las páginas de la tienda y las legales; las demás rutas son compra, cuentas, equipo
  * o quiosco, y van con noindex en vez de aquí.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -34,5 +34,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.5,
     },
+    ...["privacidad", "terminos"].map((page) => ({
+      url: `${base}/${page}`,
+      changeFrequency: "yearly" as const,
+      priority: 0.2,
+    })),
   ];
 }

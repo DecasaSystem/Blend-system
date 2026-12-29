@@ -1389,6 +1389,45 @@ export default function ContentEditor({
               />
             </Panel>
 
+            <Panel
+              title="Datos legales"
+              meta={draft.legal.name && draft.legal.taxId ? draft.legal.name : "Faltan datos"}
+              warn={!draft.legal.name || !draft.legal.taxId}
+            >
+              <p className="max-w-prose leading-relaxed text-ink/70">
+                Salen en la política de privacidad y en los términos. La ley pide que cualquier
+                cliente pueda ver quién responde por la tienda.
+              </p>
+              <Row>
+                <Text
+                  label="Nombre completo o razón social"
+                  value={draft.legal.name}
+                  onChange={(v) => set("legal", { ...draft.legal, name: v })}
+                />
+                <Text
+                  label="NIT o cédula"
+                  value={draft.legal.taxId}
+                  onChange={(v) => set("legal", { ...draft.legal, taxId: v })}
+                />
+              </Row>
+              <Row>
+                <Text
+                  label="Dirección"
+                  value={draft.legal.address}
+                  placeholder={draft.stores[0]?.address}
+                  onChange={(v) => set("legal", { ...draft.legal, address: v })}
+                  hint="Vacía, sale la de la primera tienda"
+                />
+                <Text
+                  label="Correo para clientes"
+                  value={draft.legal.email}
+                  placeholder={draft.brand.email || "correo@ejemplo.com"}
+                  onChange={(v) => set("legal", { ...draft.legal, email: v.trim() })}
+                  hint="Vacío, sale el de Marca"
+                />
+              </Row>
+            </Panel>
+
             <Panel title="Cinta superior" meta={`${draft.marquee.length} mensajes`} defaultOpen>
               <StringList
                 label="Mensajes que giran arriba"

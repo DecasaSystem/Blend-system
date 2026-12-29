@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import AccountShell from "./AccountShell";
 import GoogleButton from "./GoogleButton";
+import LegalNote from "../LegalNote";
 import { usePasswordEye } from "../PasswordEye";
 import { signIn, signUp, type AccountState } from "@/actions/account";
 
@@ -111,6 +112,8 @@ export default function AuthForm({
 
         <Submit label={isSignUp ? "Crear cuenta" : "Entrar"} />
       </form>
+
+      <LegalNote when="Al crear tu cuenta o entrar con Google" className="mt-4 text-ink/60" />
 
       <div className="rule my-6" />
 

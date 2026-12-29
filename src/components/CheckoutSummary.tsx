@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import LegalNote from "./LegalNote";
 import { CupLoader } from "@/components/CupLoader";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -508,6 +509,8 @@ export default function CheckoutSummary({
                     ? `Pagar ${money(total)}`
                     : `Enviar el pedido · ${money(total)}`}
               </button>
+
+              <LegalNote when="Al hacer el pedido" className="mt-3 text-ink/60" />
 
               {error ? (
                 <p className="u-mono mt-3 text-mango-deep" role="alert">

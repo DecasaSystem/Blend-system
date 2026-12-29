@@ -143,6 +143,20 @@ export const brand = {
   instagram: "@blend.cafe",
 };
 
+/**
+ * Quién responde por la tienda ante la ley: sale en /privacidad y /terminos.
+ * Vacío de fábrica: son datos del dueño y se escriben en /equipo → Marca.
+ */
+export const legal = {
+  /** Nombre completo o razón social. */
+  name: "",
+  /** NIT o cédula. */
+  taxId: "",
+  address: "",
+  /** A dónde escribe un cliente por sus datos. */
+  email: "",
+};
+
 export const marquee = [
   "Batido del día · Mango Terco a $14.900",
   "Entrega en 25 minutos",

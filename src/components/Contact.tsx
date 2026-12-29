@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import LegalNote from "./LegalNote";
 import InkField from "./InkField";
 import { useSite } from "./SiteProvider";
 import { sendContactMessage } from "@/actions/contact";
@@ -148,6 +149,7 @@ export default function Contact() {
                 >
                   {sending ? "Enviando…" : "Enviar mensaje"}
                 </button>
+                <LegalNote when="Al enviarlo" className="mt-4 text-paper/65" />
               </>
             )}
           </form>
@@ -160,7 +162,9 @@ export default function Contact() {
                 value={brand.phone}
                 href={`tel:${brand.phone.replace(/\s/g, "")}`}
               />
-              <Detail label="Correo" value={brand.email} href={`mailto:${brand.email}`} />
+              {brand.email ? (
+                <Detail label="Correo" value={brand.email} href={`mailto:${brand.email}`} />
+              ) : null}
               <Detail label="Instagram" value={brand.instagram} href={`https://www.instagram.com/${brand.instagram.replace(/^@/, "")}`} />
               <Detail label="Horario" value="Todos los días, 7:00 – 21:00" />
             </dl>

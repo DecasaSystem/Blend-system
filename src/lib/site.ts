@@ -1,6 +1,7 @@
 import type { Discount } from "./discounts";
 import {
   brand,
+  legal,
   builder,
   builderBases,
   builderIngredients,
@@ -56,6 +57,7 @@ export type Faq = { q: string; a: string };
 
 export type SiteContent = {
   brand: typeof brand;
+  legal: typeof legal;
   marquee: string[];
   slides: Slide[];
   categories: Category[];
@@ -89,6 +91,7 @@ export function defaultSite(): SiteContent {
   return structuredClone({
     discounts: [],
     brand,
+    legal,
     marquee,
     slides,
     categories,
@@ -155,6 +158,7 @@ export function normalizeSite(site: SiteContent): SiteContent {
 
   return {
     ...site,
+    legal: { ...base.legal, ...(site.legal ?? {}) },
     builderBases,
     builderIngredients,
     builder: builderRules(

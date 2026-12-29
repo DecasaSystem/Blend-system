@@ -101,12 +101,12 @@ export default function Footer() {
             <Link href="/#app" className="hover:text-ink">
               Instalar la app
             </Link>
-            <a href="#" className="hover:text-ink">
-              Aviso de privacidad
-            </a>
-            <a href="#" className="hover:text-ink">
+            <Link href="/privacidad" className="hover:text-ink">
+              Política de privacidad
+            </Link>
+            <Link href="/terminos" className="hover:text-ink">
               Términos
-            </a>
+            </Link>
             <a href="/equipo" className="hover:text-ink">
               Acceso equipo
             </a>

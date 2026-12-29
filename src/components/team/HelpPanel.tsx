@@ -598,7 +598,8 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 <P small>
                   Nombre, descripción corta, ciudad, teléfono, correo, Instagram, logo y la
                   <b>promesa de entrega</b> que sale bajo el carrusel. Y la <b>cinta superior</b>:
-                  los mensajes que van girando arriba de la página.
+                  los mensajes que van girando arriba de la página. En <b>Datos legales</b> van el
+                  nombre y el NIT que salen en la política de privacidad y en los términos.
                 </P>
               </Card>
             </Grid>
