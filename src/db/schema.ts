@@ -282,6 +282,8 @@ export const kioskSessions = pgTable(
 export const SITE_ROW_ID = "sitio";
 export const ORDER_COUNTER = "pedidos";
 export const KIOSK_PASSWORD = "kiosk.password";
+/** A dónde transfieren los clientes del quiosco, en JSON (ver `lib/transfer.ts`). */
+export const KIOSK_TRANSFER = "kiosk.transfer";
 
 /**
  * Chat entre el cliente y la barra.

@@ -25,6 +25,7 @@ import {
 } from "@/actions/kiosk";
 import type { ReturnState } from "@/lib/settle-payment";
 import type { KioskConfig, Product } from "@/lib/content";
+import type { TransferInfo } from "@/lib/transfer";
 import { isDailyLine, kioskLine, type KioskPrice } from "@/lib/kiosk-menu";
 
 /**
@@ -56,6 +57,7 @@ export default function KioskOrder({
   etiqueta,
   kiosk,
   pagosEnLinea = false,
+  transferencia = null,
   vuelta = null,
   prueba = false,
 }: {
@@ -64,6 +66,8 @@ export default function KioskOrder({
   kiosk: KioskConfig;
   /** Si la pasarela está configurada y el equipo la habilitó para la tablet. */
   pagosEnLinea?: boolean;
+  /** A dónde se transfiere, si el equipo lo puso. */
+  transferencia?: TransferInfo | null;
   /** La tablet acaba de volver de Bold con este pedido en este estado. */
   vuelta?: { id: string; state: ReturnState; total: number } | null;
   /** El equipo lo está mirando: se recorre entero, pero no manda nada. */
@@ -261,7 +265,14 @@ export default function KioskOrder({
   }
 
   if (paso === "listo" && cerrado) {
-    return <KioskDone pedido={cerrado} prueba={prueba} onSalir={reiniciar} />;
+    return (
+      <KioskDone
+        pedido={cerrado}
+        transferencia={cerrado.pago === "transferencia" ? transferencia : null}
+        prueba={prueba}
+        onSalir={reiniciar}
+      />
+    );
   }
 
   if (paso === "cobro" && cobro) {
@@ -375,7 +386,7 @@ export default function KioskOrder({
           ) : pago === "online" ? (
             `Pagar ${money(subtotal)}`
           ) : (
-            `Enviar a la barra · ${money(subtotal)}`
+            `Hacer el pedido · ${money(subtotal)}`
           )}
         </button>
       </>
@@ -428,6 +439,7 @@ export default function KioskOrder({
           <KioskMethod
             nombre={nombre.trim()}
             enLinea={pagosEnLinea}
+            conDatos={transferencia !== null}
             pago={pago}
             onPago={setPago}
             error={error}

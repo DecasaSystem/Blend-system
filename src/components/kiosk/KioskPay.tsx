@@ -146,8 +146,8 @@ export default function KioskPay({
               {fallido ? (
                 <p className="text-2xl leading-snug text-ink/80">
                   {state === "failed"
-                    ? "No se cobró nada. Inténtalo otra vez o paga en la barra; tu pedido sigue armado."
-                    : "Volviste sin terminar y no se cobró nada. Inténtalo otra vez o paga en la barra; tu pedido sigue armado."}
+                    ? "No se cobró nada. Inténtalo otra vez o paga en la caja; tu pedido sigue armado."
+                    : "Volviste sin terminar y no se cobró nada. Inténtalo otra vez o paga en la caja; tu pedido sigue armado."}
                 </p>
               ) : pendiente ? (
                 <p className="text-2xl leading-snug text-ink/80">
@@ -211,7 +211,7 @@ export default function KioskPay({
                     disabled={quieto}
                     className="btn btn-paper h-16 text-xl"
                   >
-                    <Icon name="cash" /> Mejor pago en la barra
+                    <Icon name="cash" /> Mejor pago en la caja
                   </button>
                 )}
                 <div className={`grid gap-3 ${!fallido && url && !pendiente ? "grid-cols-2" : ""}`}>

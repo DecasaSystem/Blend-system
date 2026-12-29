@@ -705,7 +705,7 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
               Una tablet en la barra donde el cliente arma su pedido solo, de pie. Está en la
               dirección <Mono>/quiosco</Mono> y todo se maneja desde el apartado <b>Quiosco</b>. Los
               pedidos entran al tablero marcados <b>Pedido de quiosco</b> y para recoger. Si el cliente pagó <b>desde su celular</b>, llegan
-              como <b>Pagado en línea</b>; si eligió pagar en la barra, llegan <b>Sin pagar</b> y se cobran ahí.
+              como <b>Pagado en línea</b>; si eligió pagar en la caja, llegan <b>Sin pagar</b> y se cobran ahí.
             </P>
             <Steps
               title="Montar una tablet nueva"
@@ -774,13 +774,31 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 </Ul>
               </Card>
             </Grid>
+            <Card title="Efectivo, tarjeta y transferencia en el quiosco">
+              <Ul>
+                <li>
+                  <b>Efectivo y tarjeta:</b> la tablet le da su número y lo manda a la caja, con el
+                  valor. Allá le cobras.
+                </li>
+                <li>
+                  <b>Transferencia:</b> la tablet le muestra tu QR, tu llave o tu cuenta, y el valor. El
+                  cliente transfiere y <b>enseña el comprobante en la caja</b>. En el tablero ese
+                  pedido dice «Sin pagar, pide el comprobante de la transferencia»: revisa el valor y
+                  que haya llegado a tu cuenta antes de prepararlo.
+                </li>
+                <li>
+                  El QR, la llave y la cuenta los pone un administrador en <b>Quiosco → 3. Pago → Datos
+                  para transferir</b>. Si no hay, la tablet le dice al cliente que los pida en la caja.
+                </li>
+              </Ul>
+            </Card>
             <Card title="Pagar desde el celular en la tablet">
               <P small>
                 Si está marcado en <b>Quiosco</b>, en la pantalla de pago (y la pasarela configurada), el
-                cliente puede pagar sin pasar por la barra. Como la tablet es de la tienda, lo primero
+                cliente puede pagar sin pasar por la caja. Como la tablet es de la tienda, lo primero
                 que se le ofrece es un <b>código QR</b>: lo escanea con su celular y paga allí con
                 Nequi, tarjeta o PSE; la tablet se entera sola y enseña el número. También puede
-                tocar «Pagar en esta pantalla», o cambiar de idea con «Mejor pago en la barra». Si el
+                tocar «Pagar en esta pantalla», o cambiar de idea con «Mejor pago en la caja». Si el
                 pago falla, puede <b>intentar otra vez</b> sin armar el pedido de nuevo. Si se va
                 sin pagar, la tablet vuelve al inicio a los cuatro minutos y ese pedido no sale a
                 la barra (y si paga desde el celular más tarde, entra igual).

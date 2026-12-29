@@ -385,7 +385,7 @@ try {
       ["team.listTeam", []], ["team.createMember", ["x@x.co", "x", "admin", "contrasena-larga"]],
       ["team.changeMemberRole", [barra.id, "admin"]], ["team.resetMemberPassword", [admin.id, "contrasena-larga"]],
       ["team.removeMember", [admin.id]], ["team.signOutMember", [admin.id]],
-      ["kiosk.saveKioskPassword", ["contrasena-larga"]], ["kiosk.disableKiosk", []], ["kiosk.revokeKiosk", ["x"]],
+      ["kiosk.saveKioskPassword", ["contrasena-larga"]], ["kiosk.saveKioskTransfer", [{ llave: "@ajena", banco: "", tipo: "", cuenta: "", titular: "", qr: "" }]], ["kiosk.disableKiosk", []], ["kiosk.revokeKiosk", ["x"]],
     ];
     const denied = (r) => r.missing || r.failed || Boolean(r.redirect) || Boolean(r.value?.error);
     const run = async (who, cookie, list) => {

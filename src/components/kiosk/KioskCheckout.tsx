@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Cuenta } from "./KioskReview";
 import { Icon, type IconName } from "./ui";
 
-/** Con qué se paga. Las tres últimas sólo le avisan a la barra. */
+/** Con qué se paga. Las tres últimas se cobran en la caja: aquí sólo se avisa. */
 export type Pago = "online" | "tarjeta" | "efectivo" | "transferencia";
 
 /** El nombre, solo en su pantalla: es lo único que se escribe y el teclado de la tablet tapa media. */
@@ -62,16 +62,26 @@ export function KioskName({
   );
 }
 
-const CAJA: { id: Exclude<Pago, "online">; icon: IconName; name: string; note: string }[] = [
-  { id: "tarjeta", icon: "card", name: "Tarjeta", note: "En la barra te pasan el datáfono." },
-  { id: "efectivo", icon: "cash", name: "Efectivo", note: "Pagas en la barra, en pesos." },
-  { id: "transferencia", icon: "transfer", name: "Transferencia", note: "Los datos están en la barra." },
+const caja = (
+  conDatos: boolean,
+): { id: Exclude<Pago, "online">; icon: IconName; name: string; note: string }[] => [
+  { id: "tarjeta", icon: "card", name: "Tarjeta", note: "En la caja te pasan el datáfono." },
+  { id: "efectivo", icon: "cash", name: "Efectivo", note: "Pasas a la caja y pagas ahí." },
+  {
+    id: "transferencia",
+    icon: "transfer",
+    name: "Transferencia",
+    note: conDatos
+      ? "Te mostramos a dónde, y enseñas el comprobante en la caja."
+      : "En la caja te dan los datos.",
+  },
 ];
 
-/** Cómo se paga: ahora desde el celular, o en la barra. Una sola decisión, y el total al lado. */
+/** Cómo se paga: ahora desde el celular, o en la caja. Una sola decisión, y el total al lado. */
 export function KioskMethod({
   nombre,
   enLinea,
+  conDatos,
   pago,
   onPago,
   error,
@@ -79,6 +89,8 @@ export function KioskMethod({
   nombre: string;
   /** Si se ofrece pagar ahora. */
   enLinea: boolean;
+  /** Si hay una llave o una cuenta que enseñar al elegir transferencia. */
+  conDatos: boolean;
   pago: Pago;
   onPago: (p: Pago) => void;
   error: string | null;
@@ -111,7 +123,7 @@ export function KioskMethod({
             <span className="min-w-0 flex-1">
               <span className="u-display block text-3xl">Ahora, desde tu celular</span>
               <span className="mt-2 block text-xl leading-snug">
-                Nequi, Bancolombia, PSE o tarjeta. Escaneas un código y no haces fila en la barra.
+                Nequi, Bancolombia, PSE o tarjeta. Escaneas un código y no haces fila en la caja.
               </span>
             </span>
             <Marca on={pago === "online"} />
@@ -119,10 +131,10 @@ export function KioskMethod({
         ) : null}
 
         <h2 className={`text-2xl ${enLinea ? "mt-7" : "mt-5"}`}>
-          {enLinea ? "O paga en la barra con" : "Pagas en la barra con"}
+          {enLinea ? "O paga en la caja con" : "Pagas en la caja con"}
         </h2>
         <div className="mt-3 grid grid-cols-3 gap-3 max-sm:grid-cols-1">
-          {CAJA.map((m) => (
+          {caja(conDatos).map((m) => (
             <button
               key={m.id}
               type="button"

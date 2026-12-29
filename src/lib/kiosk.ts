@@ -4,8 +4,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { db } from "@/db";
-import { kioskSessions, settings, KIOSK_PASSWORD } from "@/db/schema";
+import { kioskSessions, settings, KIOSK_PASSWORD, KIOSK_TRANSFER } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { canTransfer, cleanTransfer, NO_TRANSFER, type TransferInfo } from "@/lib/transfer";
 
 /**
  * Quiosco: la pantalla de autopedido del mostrador.
@@ -65,6 +66,44 @@ export async function checkKioskPassword(password: string) {
   // cualquiera.
   const ok = await verifyPassword(password, row?.value ?? "scrypt:00:00");
   return ok && Boolean(row?.value);
+}
+
+/** La llave y la cuenta del quiosco, y quién las puso por última vez. */
+export async function getKioskTransfer(): Promise<{ info: TransferInfo; by: string | null; at: number | null }> {
+  const [row] = await db.select().from(settings).where(eq(settings.key, KIOSK_TRANSFER)).limit(1);
+  if (!row) return { info: NO_TRANSFER, by: null, at: null };
+  let raw: unknown = null;
+  try {
+    raw = JSON.parse(row.value);
+  } catch {
+    /* dañado: como si no hubiera */
+  }
+  return { info: cleanTransfer(raw), by: row.updatedBy, at: row.updatedAt.getTime() };
+}
+
+/** Lo que enseña la tablet. Si no se puede leer, el cliente pide los datos en la caja. */
+export async function kioskTransferOrNull(): Promise<TransferInfo | null> {
+  try {
+    const { info } = await getKioskTransfer();
+    return canTransfer(info) ? info : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setKioskTransfer(info: TransferInfo, by: string) {
+  if (!canTransfer(info)) {
+    await db.delete(settings).where(eq(settings.key, KIOSK_TRANSFER));
+    return;
+  }
+  const value = JSON.stringify(info);
+  await db
+    .insert(settings)
+    .values({ key: KIOSK_TRANSFER, value, updatedBy: by })
+    .onConflictDoUpdate({
+      target: settings.key,
+      set: { value, updatedAt: new Date(), updatedBy: by },
+    });
 }
 
 export async function createKioskSession(storeId: string, label: string) {

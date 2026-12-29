@@ -199,7 +199,9 @@ function OrderCard({
         >
           {paid
             ? PAYMENT_LABEL[order.payment]
-            : `Sin pagar${order.paymentMethod ? `, paga con ${METHOD_LABEL[order.paymentMethod]}` : ""}`}
+            : order.paymentMethod === "transferencia"
+              ? "Sin pagar, pide el comprobante de la transferencia"
+              : `Sin pagar${order.paymentMethod ? `, paga con ${METHOD_LABEL[order.paymentMethod]}` : ""}`}
         </p>
         <p className="text-right leading-tight">
           <span className="block text-lg font-semibold">{money(order.total)}</span>

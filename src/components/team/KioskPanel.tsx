@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import qrcode from "qrcode-generator";
 import { CupLoader } from "@/components/CupLoader";
 import PanelHead from "./PanelHead";
-import { Color, Media, Text } from "./editor/fields";
+import { Color, Media, Row, Text } from "./editor/fields";
 import { reloadIfStale } from "./useOrders";
 import { useSite } from "../SiteProvider";
 import { saveKioskConfig } from "@/actions/content";
@@ -13,8 +13,10 @@ import {
   kioskStatus,
   revokeKiosk,
   saveKioskPassword,
+  saveKioskTransfer,
   type KioskAdminResult,
   type KioskRow,
+  type KioskTransferRow,
 } from "@/actions/kiosk";
 import { KIOSK_FLAT, type KioskCategory, type KioskConfig } from "@/lib/content";
 import { kioskGroup, kioskProducts } from "@/lib/kiosk-menu";
@@ -22,6 +24,7 @@ import { fromPrice, money } from "@/lib/cart";
 import { isVideoUrl, mediaUrl } from "@/lib/media";
 import type { SessionUser } from "@/lib/session";
 import type { SiteContent } from "@/lib/site";
+import { canTransfer, cleanTransfer, isQrUrl, transferProblem, type TransferInfo } from "@/lib/transfer";
 
 /**
  * El quiosco: la tablet del mostrador donde el cliente pide solo.
@@ -31,7 +34,7 @@ import type { SiteContent } from "@/lib/site";
  * dibujo de la propia tablet, para que no haya que imaginarse nada.
  */
 
-type Estado = { activo: boolean; pantallas: KioskRow[] };
+type Estado = { activo: boolean; pantallas: KioskRow[]; transferencia: KioskTransferRow };
 
 const count = (n: number) => (n === 1 ? "1 producto" : `${n} productos`);
 const when = (ms: number) =>
@@ -173,6 +176,10 @@ export default function KioskPanel({
         setDraft={setDraft}
         site={site}
         onOpenContent={onOpenContent}
+        transferencia={status?.transferencia ?? null}
+        admin={admin}
+        pending={pending}
+        run={run}
       />
 
       {dirty ? (
@@ -523,11 +530,20 @@ function Screens({
   setDraft,
   site,
   onOpenContent,
+  transferencia,
+  admin,
+  pending,
+  run,
 }: {
   draft: KioskConfig;
   setDraft: React.Dispatch<React.SetStateAction<KioskConfig>>;
   site: SiteContent;
   onOpenContent: (part: string) => void;
+  /** Null mientras se consulta. */
+  transferencia: KioskTransferRow | null;
+  admin: boolean;
+  pending: boolean;
+  run: (action: () => Promise<KioskAdminResult>, after?: () => void) => void;
 }) {
   const [screen, setScreen] = useState<ScreenId>("botones");
   const [boxId, setBoxId] = useState(draft.categories[0]?.id ?? "");
@@ -583,7 +599,7 @@ function Screens({
                 onPick={setBoxId}
               />
             ) : null}
-            {screen === "pago" ? <PayScreen online={draft.payOnline} /> : null}
+            {screen === "pago" ? <PayScreen online={draft.payOnline} transfer={canTransfer(transferencia?.info)} /> : null}
           </Tablet>
         </div>
 
@@ -636,8 +652,18 @@ function Screens({
               </label>
               <p className="border-t-[1.5px] border-ink/12 pt-4 leading-snug text-ink/75">
                 Con las otras tres el pedido te llega «Sin pagar», con la forma de pago que eligió, y
-                lo cobras en la barra. Esas siempre están.
+                lo cobras en la caja. Esas siempre están.
               </p>
+              {transferencia ? (
+                <TransferEditor
+                  // Si alguien la cambió desde otro aparato, se vuelve a cargar.
+                  key={`${transferencia.at}-${JSON.stringify(transferencia.info)}`}
+                  saved={transferencia}
+                  admin={admin}
+                  pending={pending}
+                  run={run}
+                />
+              ) : null}
             </>
           ) : null}
         </div>
@@ -736,12 +762,145 @@ function ButtonsScreen({
   );
 }
 
-function PayScreen({ online }: { online: boolean }) {
+/**
+ * A dónde transfiere el cliente. Se guarda aparte del resto y al momento: no es
+ * contenido de la tienda, y sólo lo cambia un administrador.
+ */
+function TransferEditor({
+  saved,
+  admin,
+  pending,
+  run,
+}: {
+  saved: KioskTransferRow;
+  admin: boolean;
+  pending: boolean;
+  run: (action: () => Promise<KioskAdminResult>, after?: () => void) => void;
+}) {
+  const [info, setInfo] = useState<TransferInfo>(saved.info);
+  const set = (patch: Partial<TransferInfo>) => setInfo((i) => ({ ...i, ...patch }));
+  const clean = cleanTransfer(info);
+  const changed = JSON.stringify(clean) !== JSON.stringify(saved.info);
+  const problem = transferProblem(clean);
+  const has = canTransfer(saved.info);
+
+  return (
+    <section className="border-t-[1.5px] border-ink/12 pt-4" aria-labelledby="quiosco-transferencia">
+      <h3 id="quiosco-transferencia" className="text-lg font-semibold leading-tight">
+        Datos para transferir
+      </h3>
+      <p className="mt-1 leading-snug text-ink/75">
+        {admin
+          ? "La tablet se los muestra a quien elige transferencia, con el valor exacto, y le dice que enseñe el comprobante en la caja. Pon el QR, la llave, la cuenta, o los tres."
+          : has
+            ? "Es lo que ve el cliente. Compáralo con el comprobante. Sólo un administrador puede cambiarlo."
+            : "Todavía no hay. Los pone un administrador; mientras tanto, dale tú los datos al cliente."}
+      </p>
+
+      {admin ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => saveKioskTransfer(clean));
+          }}
+          className="mt-4 grid gap-3"
+        >
+          <div>
+            <Media
+              label="QR para transferir"
+              value={info.qr || undefined}
+              onChange={(v) => set({ qr: v ?? "" })}
+            />
+            {isQrUrl(info.qr) ? (
+              <div className="mt-3 flex flex-wrap items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={mediaUrl(info.qr, { width: 1000 })}
+                  alt="El QR como lo ve el cliente"
+                  className="h-44 w-44 rounded-2xl border-[1.5px] border-ink bg-white object-contain p-1.5"
+                />
+                <p className="min-w-[12rem] flex-1 leading-snug text-ink/75">
+                  Pruébalo antes de guardar: escanéalo de esta pantalla con la app de otro banco y mira
+                  que salga tu nombre.
+                </p>
+              </div>
+            ) : (
+              <p className="mt-2 leading-snug text-ink/75">
+                Descárgalo de la app de tu banco. Recorta la imagen para que se vea sólo el código.
+              </p>
+            )}
+          </div>
+          <Text
+            label="Llave"
+            value={info.llave}
+            onChange={(v) => set({ llave: v })}
+            placeholder="@blend, un celular, un correo…"
+          />
+          <Row>
+            <Text label="Banco" value={info.banco} onChange={(v) => set({ banco: v })} placeholder="Bancolombia" />
+            <Text label="Tipo de cuenta" value={info.tipo} onChange={(v) => set({ tipo: v })} placeholder="Ahorros" />
+          </Row>
+          <Text label="Número de cuenta" value={info.cuenta} onChange={(v) => set({ cuenta: v })} />
+          <Text
+            label="A nombre de quién sale"
+            value={info.titular}
+            onChange={(v) => set({ titular: v })}
+            placeholder="Como lo ve el cliente en su banco"
+          />
+          {changed && problem ? (
+            <p role="alert" className="font-medium text-mango-deep">
+              {problem}
+            </p>
+          ) : changed ? (
+            <p className="leading-snug text-ink/75">
+              Revisa los datos antes de guardar: a donde diga aquí llega la plata.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="submit"
+              disabled={pending || !changed || Boolean(problem)}
+              className="btn btn-sm btn-mango disabled:opacity-40"
+            >
+              Guardar datos
+            </button>
+            {saved.at ? (
+              <p className="min-w-0 text-[0.92rem] leading-snug text-ink/70">
+                Último cambio: {when(saved.at)}
+                {saved.by ? `, ${saved.by}` : ""}
+              </p>
+            ) : null}
+          </div>
+        </form>
+      ) : has ? (
+        <dl className="mt-3 grid gap-1.5">
+          {(
+            [
+              ["Llave", saved.info.llave],
+              ["Cuenta", [saved.info.banco, saved.info.tipo, saved.info.cuenta].filter(Boolean).join(" ")],
+              ["A nombre de", saved.info.titular],
+              ["QR", saved.info.qr ? "El cliente también ve un código para escanear" : ""],
+            ] as const
+          ).map(([k, v]) =>
+            v ? (
+              <div key={k} className="flex flex-wrap gap-x-2">
+                <dt className="text-ink/70">{k}</dt>
+                <dd className="break-all font-semibold">{v}</dd>
+              </div>
+            ) : null,
+          )}
+        </dl>
+      ) : null}
+    </section>
+  );
+}
+
+function PayScreen({ online, transfer }: { online: boolean; transfer: boolean }) {
   const ways = [
     ["📲", "Desde el celular", online],
     ["💳", "Tarjeta", true],
     ["💵", "Efectivo", true],
-    ["📱", "Transferencia", true],
+    ["📱", transfer ? "Transferencia, con tus datos" : "Transferencia", true],
   ] as const;
   return (
     <div className="absolute inset-0 flex flex-col p-[4cqw]">

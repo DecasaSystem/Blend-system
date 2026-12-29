@@ -10,14 +10,17 @@ import {
   closeKioskSession,
   createKioskSession,
   getKioskSession,
+  getKioskTransfer,
   kioskConfigured,
   setKioskPassword,
+  setKioskTransfer,
   touchKiosk,
   type KioskSession,
 } from "@/lib/kiosk";
 import { checkPasswordStrength } from "@/lib/password";
 import { clientIp, forgive, tooMany } from "@/lib/rate-limit";
 import { safeError } from "@/lib/safe-error";
+import { canTransfer, cleanTransfer, transferProblem, type TransferInfo } from "@/lib/transfer";
 import { destroySession, getSessionUser, requireStaff, requireUser } from "@/lib/session";
 import { loadSiteContent } from "./content";
 import { createOrder } from "@/lib/create-order";
@@ -233,7 +236,7 @@ export async function kioskPaymentStatus(orderId: string): Promise<{ state: Retu
 }
 
 /**
- * «Mejor pago en la barra»: el pedido sale a la barra ya, marcado sin pagar, como
+ * «Mejor pago en la caja»: el pedido sale a la barra ya, marcado sin pagar, como
  * cualquier pedido de mostrador. Sólo si todavía estaba esperando el cobro.
  * Si a pesar de todo el cliente paga el link desde el celular después,
  * `settlePayment` lo anota como pagado para que la barra no cobre dos veces.
@@ -322,10 +325,27 @@ async function requireAdmin() {
   return user;
 }
 
-/** La barra ve si está en marcha; la lista de pantallas, sólo un administrador. */
-export async function kioskStatus(): Promise<{ activo: boolean; pantallas: KioskRow[] }> {
+export type KioskTransferRow = { info: TransferInfo; by: string | null; at: number | null };
+
+/**
+ * La barra ve si está en marcha y a dónde se transfiere, que es lo que compara
+ * con el comprobante; la lista de pantallas y quién cambió la cuenta, sólo un
+ * administrador.
+ */
+export async function kioskStatus(): Promise<{
+  activo: boolean;
+  pantallas: KioskRow[];
+  transferencia: KioskTransferRow;
+}> {
   const user = await requireStaff();
-  if (user.role !== "admin") return { activo: await kioskConfigured(), pantallas: [] };
+  const transferencia = await getKioskTransfer();
+  if (user.role !== "admin") {
+    return {
+      activo: await kioskConfigured(),
+      pantallas: [],
+      transferencia: { ...transferencia, by: null, at: null },
+    };
+  }
   const filas = await db
     .select()
     .from(kioskSessions)
@@ -334,6 +354,7 @@ export async function kioskStatus(): Promise<{ activo: boolean; pantallas: Kiosk
 
   return {
     activo: await kioskConfigured(),
+    transferencia,
     pantallas: filas.map((f) => ({
       id: f.id,
       storeId: f.storeId,
@@ -351,6 +372,21 @@ export async function saveKioskPassword(password: string): Promise<KioskAdminRes
 
   await setKioskPassword(password, user.email);
   return { ok: true, mensaje: "Clave guardada. Las tablets ya conectadas siguen funcionando." };
+}
+
+/** La llave o la cuenta a la que transfieren los clientes. Vacío del todo la quita. */
+export async function saveKioskTransfer(input: TransferInfo): Promise<KioskAdminResult> {
+  const user = await requireAdmin();
+  const info = cleanTransfer(input);
+  const problem = transferProblem(info);
+  if (problem) return { error: problem };
+  await setKioskTransfer(info, user.email);
+  return {
+    ok: true,
+    mensaje: canTransfer(info)
+      ? "Guardado. Las tablets lo muestran en un minuto."
+      : "Quitado. La tablet le dirá al cliente que pida los datos en la caja.",
+  };
 }
 
 export async function disableKiosk(): Promise<KioskAdminResult> {
