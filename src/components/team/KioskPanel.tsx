@@ -102,7 +102,8 @@ export default function KioskPanel({
     setError(null);
     start(async () => {
       try {
-        await saveKioskConfig(next);
+        const res = await saveKioskConfig(next);
+        if ("error" in res) return setError(res.error);
         setSaved(next);
         say(done);
       } catch (e) {

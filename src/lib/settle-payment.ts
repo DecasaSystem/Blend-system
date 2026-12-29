@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { pushToStaff } from "@/lib/push";
+import { safeError } from "@/lib/safe-error";
 import {
   amountMatches,
   lookupPayment,
@@ -183,7 +184,7 @@ export async function resolveOrderReturn(orderId: string): Promise<{
         if (result === "pending" || result === "open") state = result;
       } catch (err) {
         // Bold no respondió: se queda en "esperando" y el webhook remata.
-        console.warn("[bold] no se pudo consultar al volver:", err);
+        console.warn("[bold] no se pudo consultar al volver:", safeError(err));
       }
     }
     await expireIfStale(row.id, row.createdAt);

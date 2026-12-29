@@ -63,14 +63,31 @@ export function useCourierTracking(active: boolean): TrackingState {
 
     let disposed = false;
 
-    const send = async (pos: LatLng, heading: number | null, force = false) => {
+    let latest: { pos: LatLng; heading: number | null } | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Volver a mirar dentro de un rato si quedó algo sin mandar. */
+    const later = (ms: number) => {
+      if (disposed) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => send(), ms);
+    };
+
+    /**
+     * Manda el último punto si toca. Lo que no se puede mandar todavía (hay un
+     * envío a medias, o acaba de salir otro) se deja para luego, no se tira:
+     * si la moto para justo entonces, el GPS calla y nadie lo volvería a
+     * intentar hasta el latido.
+     */
+    const send = async (force = false) => {
+      if (disposed || !latest) return;
+      const { pos, heading } = latest;
       const now = Date.now();
       const prev = last.current;
+      const age = prev ? now - prev.at : Infinity;
       const moved = !prev || distanceMeters(prev.pos, pos) >= MIN_MOVE_M;
-      const fresh = prev && now - prev.at < MIN_SEND_MS;
-      const stale = prev && now - prev.at >= HEARTBEAT_MS;
-      if (!force && !stale && (!moved || fresh)) return;
-      if (inFlight.current) return;
+      if (!force && !moved && age < HEARTBEAT_MS) return;
+      if (inFlight.current) return later(MIN_SEND_MS);
+      if (!force && age < MIN_SEND_MS) return later(MIN_SEND_MS - age);
       inFlight.current = true;
       try {
         const res = await reportPosition({ lat: pos.lat, lng: pos.lng, heading });
@@ -85,11 +102,12 @@ export function useCourierTracking(active: boolean): TrackingState {
         if (!disposed) setState({ kind: "error", message: "Sin conexión. Se vuelve a intentar solo." });
       } finally {
         inFlight.current = false;
+        // Lo que se haya movido mientras tanto, o el reintento si falló.
+        later(MIN_SEND_MS);
       }
     };
 
     // 1. GPS.
-    let latest: { pos: LatLng; heading: number | null } | null = null;
     const watchId = navigator.geolocation.watchPosition(
       (p) => {
         const heading =
@@ -97,7 +115,7 @@ export function useCourierTracking(active: boolean): TrackingState {
             ? p.coords.heading
             : null;
         latest = { pos: { lat: p.coords.latitude, lng: p.coords.longitude }, heading };
-        send(latest.pos, latest.heading);
+        send();
       },
       (err) => {
         if (disposed) return;
@@ -109,9 +127,7 @@ export function useCourierTracking(active: boolean): TrackingState {
 
     // Latido: parado en un semáforo `watchPosition` calla; mandar el último
     // punto de todos modos para que el cliente sepa que sigue ahí.
-    const beat = setInterval(() => {
-      if (latest) send(latest.pos, latest.heading);
-    }, HEARTBEAT_MS);
+    const beat = setInterval(() => send(), HEARTBEAT_MS);
 
     // 2. Pantalla encendida.
     let lock: WakeLockSentinel | null = null;
@@ -133,7 +149,7 @@ export function useCourierTracking(active: boolean): TrackingState {
       if (document.visibilityState === "visible") {
         if (!lock) wake();
         // Al volver, mandar ya: el cliente lleva un rato sin ver nada.
-        if (latest) send(latest.pos, latest.heading, true);
+        send(true);
       }
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -142,6 +158,7 @@ export function useCourierTracking(active: boolean): TrackingState {
       disposed = true;
       navigator.geolocation.clearWatch(watchId);
       clearInterval(beat);
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
       lock?.release().catch(() => {});
       lock = null;

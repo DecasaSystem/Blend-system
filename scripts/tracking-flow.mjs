@@ -124,6 +124,30 @@ try {
   );
   check("el marcador del cliente se mueve", Boolean(after) && after !== before, `${before} → ${after}`);
 
+  // --- Se mueve justo después de un envío y se queda quieta ---
+  // Ese último punto cae dentro de la pausa entre envíos: tiene que salir al
+  // acabar la pausa, no perderse hasta el siguiente latido (30 s).
+  const near = async (p, ms) => {
+    for (const end = Date.now() + ms; Date.now() < end; await rider.waitForTimeout(200)) {
+      const now = await position();
+      if (now && Math.abs(now.lat - p.latitude) < 0.0001) return true;
+    }
+    return false;
+  };
+  await courierCtx.setGeolocation({ latitude: 4.5365, longitude: -75.6795 });
+  check("llega un punto nuevo", await near({ latitude: 4.5365 }, 12000));
+  await courierCtx.setGeolocation({ latitude: 4.535, longitude: -75.6805 });
+  check("el último punto no se pierde si la moto para enseguida", await near({ latitude: 4.535 }, 9000));
+
+  // --- Se queda sin señal, se mueve, y la recupera ---
+  const seen = errors.length;
+  await courierCtx.setOffline(true);
+  await courierCtx.setGeolocation({ latitude: 4.5345, longitude: -75.681 });
+  await rider.waitForTimeout(6000);
+  await courierCtx.setOffline(false);
+  check("al volver la señal, manda dónde está", await near({ latitude: 4.5345 }, 9000));
+  errors.length = seen; // los cortes de red son de la propia prueba
+
   // --- Entregado: la posición desaparece y el cliente deja de ver el mapa ---
   await rider.getByRole("button", { name: /Entregado/ }).click();
   await rider.getByText(/Nada en la calle ahora/).waitFor({ timeout: 20000 });

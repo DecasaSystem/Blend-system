@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { readPaymentEvent } from "@/lib/payments";
+import { lookupPayment, readPaymentEvent, signatureIsProof } from "@/lib/payments";
+import { safeError } from "@/lib/safe-error";
 import { settlePayment } from "@/lib/settle-payment";
 
 /**
@@ -41,11 +42,11 @@ export async function POST(request: Request) {
   if (!payment) return NextResponse.json({ ok: true });
 
   try {
-    await settlePayment(payment);
+    await settlePayment(signatureIsProof() ? payment : await lookupPayment(payment.reference));
   } catch (err) {
     // La base no respondió: se pide reintento. Marcar el pedido como pagado
     // sin poder guardarlo sería peor que esperar quince minutos.
-    console.error("[bold] no se pudo aplicar el aviso:", err);
+    console.error("[bold] no se pudo aplicar el aviso:", safeError(err));
     return NextResponse.json({ error: "no se pudo guardar" }, { status: 503 });
   }
 

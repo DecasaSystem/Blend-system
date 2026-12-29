@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { safeNext } from "@/lib/safe-next";
 
 /**
  * Guardia de rutas. Corre antes que cualquier página.
@@ -20,12 +21,6 @@ import { NextResponse, type NextRequest } from "next/server";
 const TEAM_COOKIE = "blend_session";
 const CUSTOMER_COOKIE = "blend_customer";
 
-/** Sólo destinos internos del propio sitio: nunca una URL ajena. */
-function safeNext(path: string | null, prefix: string) {
-  if (!path || !path.startsWith(prefix) || path.startsWith("//")) return null;
-  return path;
-}
-
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const hasTeam = request.cookies.has(TEAM_COOKIE);
@@ -40,8 +35,8 @@ export function proxy(request: NextRequest) {
   // --- Vista de equipo -------------------------------------------------
   if (pathname === "/equipo/login") {
     if (hasTeam) {
-      const next = safeNext(request.nextUrl.searchParams.get("next"), "/equipo");
-      return NextResponse.redirect(new URL(next ?? "/equipo", request.url));
+      const next = safeNext(request.nextUrl.searchParams.get("next"), "/equipo", "/equipo");
+      return NextResponse.redirect(new URL(next, request.url));
     }
     return NextResponse.next();
   }
@@ -59,8 +54,8 @@ export function proxy(request: NextRequest) {
   // --- Cuenta del cliente ----------------------------------------------
   if (pathname === "/cuenta/entrar" || pathname === "/cuenta/registro") {
     if (hasCustomer) {
-      const next = safeNext(request.nextUrl.searchParams.get("next"), "/");
-      return NextResponse.redirect(new URL(next ?? "/cuenta", request.url));
+      const next = safeNext(request.nextUrl.searchParams.get("next"), "/", "/cuenta");
+      return NextResponse.redirect(new URL(next, request.url));
     }
     return NextResponse.next();
   }

@@ -192,7 +192,11 @@ export default function ContentEditor({
     setError(null);
     startTransition(async () => {
       try {
-        await saveSiteContent(draft);
+        const res = await saveSiteContent(draft);
+        if ("error" in res) {
+          setError(res.error);
+          return;
+        }
         setSaved(draft);
         setFlash("Publicado. La tienda ya lo muestra.");
         setTimeout(() => setFlash(null), 3000);

@@ -233,18 +233,22 @@ export default function OrderBoard({
         ) : null}
       </main>
 
-      {/* Aviso en pantalla, además del sonido, se esté donde se esté */}
+      {/* Aviso en pantalla, además del sonido, se esté donde se esté. Donde
+          hay barra de guardar va encima de ella: taparía el botón justo cuando
+          entra un pedido. */}
       <div
-        className={`fixed inset-x-0 bottom-[calc(var(--team-nav)+0.75rem)] z-[57] flex justify-center px-4 transition-[transform,opacity] duration-200 ease-[var(--ease-pop)] lg:bottom-6 lg:pl-[var(--team-side)] ${
-          arrived ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
-        }`}
+        className={`pointer-events-none fixed inset-x-0 z-[57] flex justify-center px-4 transition-[transform,opacity] duration-200 ease-[var(--ease-pop)] lg:pl-[var(--team-side)] ${
+          view === "contenido" || view === "descuentos" || view === "quiosco"
+            ? "bottom-[calc(var(--team-nav)+7.5rem)] lg:bottom-24"
+            : "bottom-[calc(var(--team-nav)+0.75rem)] lg:bottom-6"
+        } ${arrived ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
         aria-live="polite"
       >
         <button
           type="button"
           tabIndex={arrived ? 0 : -1}
           onClick={() => go("pedidos")}
-          className="btn bg-mango text-ink"
+          className={`btn bg-mango text-ink ${arrived ? "pointer-events-auto" : ""}`}
         >
           {arrived ? `Pedido nuevo ${arrived.id}, de ${arrived.customer.name}` : null}
         </button>

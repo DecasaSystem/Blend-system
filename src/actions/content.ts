@@ -9,6 +9,8 @@ import { defaultSite, normalizeSite, SITE_TAG, type SiteContent } from "@/lib/si
 import { withNewCategories } from "@/lib/kiosk-menu";
 import type { KioskConfig } from "@/lib/content";
 import { requireStaff } from "@/lib/session";
+import { safeError } from "@/lib/safe-error";
+import { siteProblem } from "@/lib/site-guard";
 
 /**
  * Contenido del sitio. Una fila con el objeto entero: la misma forma que tenía
@@ -35,7 +37,7 @@ export async function loadSiteContent(): Promise<SiteContent> {
     // Sin descuentos la tienda sigue vendiendo. Al pagar no se cobra de más:
     // el total no coincidiría con el que vio el cliente y se le avisa.
     readDiscounts().catch((e) => {
-      console.error("[loadSiteContent] No se pudieron leer los descuentos:", e);
+      console.error("[loadSiteContent] No se pudieron leer los descuentos:", safeError(e));
       return [];
     }),
   ]);
@@ -58,13 +60,18 @@ async function loadContent(): Promise<SiteContent> {
     // Si la base no responde, la tienda sigue en pie con los valores de
     // fábrica. El error queda en los Function Logs de Vercel para diagnosticar;
     // antes se tragaba en silencio y parecía que "no se había guardado nada".
-    console.error("[loadSiteContent] No se pudo leer site_content:", e);
+    console.error("[loadSiteContent] No se pudo leer site_content:", safeError(e));
     return base;
   }
 }
 
-export async function saveSiteContent(content: SiteContent) {
+export async function saveSiteContent(
+  content: SiteContent,
+): Promise<{ ok: true } | { error: string }> {
   const user = await requireStaff();
+  // Con estos precios se cobra: se revisan aquí aunque el editor ya lo haga.
+  const problem = siteProblem(content);
+  if (problem) return { error: problem };
   // Los descuentos viven en su tabla: la copia que trae el editor puede ser vieja.
   // El quiosco se edita en su propio apartado: manda lo que haya guardado, más
   // las categorías que se acaben de crear aquí.
@@ -76,7 +83,6 @@ export async function saveSiteContent(content: SiteContent) {
     discounts: [],
     kiosk: withNewCategories(before.kiosk, before.categories, content.categories),
   };
-  console.log("[saveSiteContent] Guardando contenido, editado por:", user.email);
 
   const written = await db
     .insert(siteContent)
@@ -89,9 +95,8 @@ export async function saveSiteContent(content: SiteContent) {
 
   if (written.length === 0) {
     console.error("[saveSiteContent] El upsert no devolvió fila: no se guardó nada.");
-    throw new Error("No se pudo guardar el contenido. Intenta de nuevo.");
+    return { error: "No se pudo guardar el contenido. Intenta de nuevo." };
   }
-  console.log("[saveSiteContent] Guardado OK:", written[0].id, written[0].updatedAt);
 
   // La tienda se sirve desde el servidor: hay que rehacerla para que se vea.
   updateTag(SITE_TAG);
@@ -103,9 +108,14 @@ export async function saveSiteContent(content: SiteContent) {
  * Guarda sólo lo del quiosco, sin tocar el resto del contenido: alguien puede
  * estar publicando el menú a la vez. Va en una sola sentencia por eso mismo.
  */
-export async function saveKioskConfig(config: KioskConfig) {
+export async function saveKioskConfig(
+  config: KioskConfig,
+): Promise<{ ok: true } | { error: string }> {
   const user = await requireStaff();
-  const site = normalizeSite({ ...defaultSite(), kiosk: config });
+  const next = { ...defaultSite(), kiosk: config };
+  const problem = siteProblem(next);
+  if (problem) return { error: problem };
+  const site = normalizeSite(next);
   await db
     .insert(siteContent)
     .values({ id: SITE_ROW_ID, data: site, updatedBy: user.email })

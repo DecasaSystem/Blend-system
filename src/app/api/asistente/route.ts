@@ -6,6 +6,8 @@ import { orders } from "@/db/schema";
 import { loadSiteContent } from "@/actions/content";
 import { getCustomer } from "@/lib/customer-session";
 import { displayStatus } from "@/lib/orders";
+import { clientIp, tooMany } from "@/lib/rate-limit";
+import { safeError } from "@/lib/safe-error";
 import {
   buildInstructions,
   buildTools,
@@ -48,17 +50,14 @@ const MAX_ROUNDS = 4;
 const MAX_PER_WINDOW = 40;
 const WINDOW_MS = 10 * 60_000;
 
-const hits = new Map<string, { count: number; until: number }>();
-function throttled(ip: string) {
-  const now = Date.now();
-  const e = hits.get(ip);
-  if (!e || e.until < now) {
-    hits.set(ip, { count: 1, until: now + WINDOW_MS });
-    return false;
-  }
-  e.count++;
-  return e.count > MAX_PER_WINDOW;
-}
+/**
+ * Y un tope para todos juntos al día: el freno por IP no para a quien tiene
+ * muchas, y cada mensaje se paga. `ASSISTANT_DAILY_MAX` lo cambia.
+ */
+const DAILY_MAX = Number(process.env.ASSISTANT_DAILY_MAX) || 2000;
+const DAY_MS = 24 * 60 * 60_000;
+/** Largo máximo de cada respuesta, razonamiento incluido. */
+const MAX_OUTPUT_TOKENS = 2500;
 
 type Incoming = {
   messages?: { role?: string; content?: string }[];
@@ -74,8 +73,12 @@ export async function POST(request: Request) {
   if (!process.env.OPENAI_API_KEY) {
     return bad("El asistente no está configurado todavía. Escríbele a la barra.", 503);
   }
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-  if (throttled(ip)) return bad("Muchos mensajes seguidos. Espera un momento.", 429);
+  if (await tooMany("asistente", await clientIp(), MAX_PER_WINDOW, WINDOW_MS)) {
+    return bad("Muchos mensajes seguidos. Espera un momento.", 429);
+  }
+  if (await tooMany("asistente-dia", "todos", DAILY_MAX, DAY_MS)) {
+    return bad("El asistente ya no atiende más por hoy. Escríbele a la barra.", 429);
+  }
 
   let body: Incoming;
   try {
@@ -84,8 +87,9 @@ export async function POST(request: Request) {
     return bad("Cuerpo inválido.");
   }
 
-  const turns = (body.messages ?? [])
-    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+  if (!body || typeof body !== "object") return bad("Cuerpo inválido.");
+  const turns = (Array.isArray(body.messages) ? body.messages : [])
+    .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
     .slice(-MAX_MESSAGES)
     .map((m) => ({
       role: m.role as "user" | "assistant",
@@ -122,8 +126,8 @@ export async function POST(request: Request) {
 
   const ctx: AssistantContext = {
     page: typeof body.page === "string" && body.page.startsWith("/") ? body.page.slice(0, 80) : "/",
-    cart: (body.cart ?? [])
-      .filter((l) => typeof l.name === "string" && typeof l.qty === "number")
+    cart: (Array.isArray(body.cart) ? body.cart : [])
+      .filter((l) => l && typeof l.name === "string" && typeof l.qty === "number")
       .slice(0, 20)
       .map((l) => ({ name: String(l.name).slice(0, 80), qty: Math.max(1, Math.floor(l.qty!)) })),
     customer: customer ? { name: customer.name, orders: orderLines } : null,
@@ -158,6 +162,7 @@ export async function POST(request: Request) {
             instructions,
             input,
             tools,
+            max_output_tokens: MAX_OUTPUT_TOKENS,
             store: false,
             stream: true,
             ...(reasoning ? { reasoning } : {}),
@@ -196,7 +201,7 @@ export async function POST(request: Request) {
         }
         emit("done");
       } catch (err) {
-        console.error("[asistente]", err instanceof Error ? err.message : err);
+        console.error("[asistente]", safeError(err));
         emit("error", "Se me cruzaron los cables. Inténtalo otra vez o escríbele a la barra.");
       } finally {
         controller.close();

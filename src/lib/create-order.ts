@@ -3,12 +3,15 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { counters, orders, ORDER_COUNTER } from "@/db/schema";
-import { repriceLines, totals, type CartLine, type DeliveryMode } from "@/lib/cart";
+import { plainText, repriceLines, totals, type CartLine, type DeliveryMode } from "@/lib/cart";
 import { getSessionUser } from "@/lib/session";
 import { getKioskSession } from "@/lib/kiosk";
 import { getCustomer } from "@/lib/customer-session";
 import type { Customer, Order } from "@/lib/orders";
-import { loadSiteContent } from "@/actions/content";
+import { loadSiteForCheckout } from "@/lib/load-site";
+import { paymentsEnabled } from "@/lib/payments";
+import { clientIp, tooMany } from "@/lib/rate-limit";
+import { safeError } from "@/lib/safe-error";
 import { after } from "next/server";
 import { pushToStaff } from "@/lib/push";
 
@@ -69,8 +72,25 @@ export async function createOrder(
   input: PlaceOrderInput,
   trusted: TrustedOrderState,
 ): Promise<{ id: string; total: number } | { error: string }> {
-  if (!Array.isArray(input.lines) || input.lines.length === 0) {
+  if (!Array.isArray(input?.lines) || input.lines.length === 0) {
     return { error: "El pedido está vacío." };
+  }
+
+  /*
+   * TypeScript no existe cuando el pedido llega: `mode` puede ser cualquier
+   * cosa. Con `["envio"]` —una lista— las comparaciones de abajo decían que no
+   * era un domicilio y Postgres lo guardaba como «envio»: un domicilio sin
+   * pagar y sin dirección, listo para salir a la calle.
+   */
+  const mode = input.mode;
+  if (mode !== "envio" && mode !== "recoger") {
+    return { error: "Elige si es a domicilio o para recoger." };
+  }
+
+  // Los domicilios se pagan en línea: el repartidor no cobra. Sin pasarela
+  // configurada no hay alternativa, y se acepta al recibir como siempre.
+  if (mode === "envio" && !trusted.awaitingPayment && paymentsEnabled()) {
+    return { error: "Los domicilios se pagan en línea al hacer el pedido." };
   }
 
   /*
@@ -84,22 +104,50 @@ export async function createOrder(
   const mostrador =
     input.channel === "mostrador" && Boolean((await getKioskSession()) ?? (await getSessionUser()));
 
-  if (!input.customer?.name?.trim()) return { error: "Falta el nombre." };
-  if (!mostrador && !input.customer?.phone?.trim()) {
-    return { error: "Falta el nombre o el teléfono." };
+  const who: Customer = {
+    name: plainText(input.customer?.name, 120),
+    phone: plainText(input.customer?.phone, 40),
+    address: plainText(input.customer?.address, 200) || undefined,
+    notes: plainText(input.customer?.notes, 300) || undefined,
+  };
+  if (!who.name) return { error: "Falta el nombre." };
+  if (!mostrador && who.phone.replace(/\D/g, "").length < 7) {
+    return { error: "Revisa el teléfono: es por donde te avisamos." };
   }
-  if (input.mode === "envio" && !input.customer.address?.trim()) {
+  if (mode === "envio" && !who.address) {
     return { error: "Falta la dirección de entrega." };
+  }
+
+  /*
+   * Freno: sin él, cualquiera llena el tablero de pedidos falsos y los de
+   * verdad se pierden entre ellos. Holgado, porque varias personas comparten
+   * IP en el Wi-Fi de la tienda. El mostrador no cuenta: ya está autorizado.
+   */
+  if (!mostrador && (await tooMany("pedido", await clientIp(), 15, 10 * 60_000))) {
+    return { error: "Van muchos pedidos seguidos desde esta red. Espera unos minutos o llámanos." };
   }
 
   // Los importes se recalculan en el servidor contra el contenido publicado:
   // los que manda el navegador son sólo para pintar, nunca para cobrar.
-  const site = await loadSiteContent();
+  let site;
+  try {
+    site = await loadSiteForCheckout();
+  } catch (err) {
+    console.error("[pedido] no se pudieron leer los precios:", safeError(err));
+    return { error: "No pudimos confirmar los precios. Inténtalo otra vez en un momento." };
+  }
+
+  // La sede del mostrador sale de su propia sesión; la de la web, de quien pide.
+  if (!mostrador && !site.stores.some((s) => s.id === input.storeId)) {
+    return { error: "Esa sede ya no existe. Elige otra." };
+  }
+
   const repriced = repriceLines(input.lines, site);
   if ("error" in repriced) return repriced;
 
-  const lines = repriced.lines;
-  const t = totals(lines, input.mode, site.pricing);
+  // Numeradas aquí: la clave que trae el navegador puede venir repetida.
+  const lines = repriced.lines.map((l, i) => ({ ...l, key: `l${i}` }));
+  const t = totals(lines, mode, site.pricing);
 
   if (typeof input.expectedTotal === "number" && input.expectedTotal !== t.total) {
     return { error: "Los precios cambiaron mientras pedías. Revisa el total antes de pagar." };
@@ -121,32 +169,26 @@ export async function createOrder(
   await db.insert(orders).values({
     id,
     customerId: customer?.id ?? null,
-    mode: input.mode,
-    storeId: input.storeId,
-    customer: {
-      name: input.customer.name.trim().slice(0, 120),
-      phone: input.customer.phone.trim().slice(0, 40),
-      address: input.customer.address?.trim().slice(0, 200),
-      notes: input.customer.notes?.trim().slice(0, 300),
-    },
+    mode,
+    storeId: String(input.storeId),
+    customer: who,
     lines,
     subtotal: t.subtotal,
     delivery: t.delivery,
     total: t.total,
     payment: trusted.payment,
     paymentMethod: trusted.paymentMethod ?? null,
-    channel: input.channel ?? "web",
+    channel: mostrador ? "mostrador" : "web",
     status: trusted.awaitingPayment ? "pago" : "nuevo",
   });
 
   // Si ya sale a la barra, se avisa a quien tenga los avisos en el celular.
   // Los que esperan pago avisan cuando se confirma (settlePayment).
   if (!trusted.awaitingPayment) {
-    const nombre = input.customer.name.trim();
     after(() =>
       pushToStaff({
         title: `Pedido nuevo ${id}`,
-        body: `${nombre} · ${input.mode === "envio" ? "domicilio" : "recoger"} · ${t.total.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 })}`,
+        body: `${who.name} · ${mode === "envio" ? "domicilio" : "recoger"} · ${t.total.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 })}`,
         url: "/equipo",
         tag: `nuevo-${id}`,
       }),
