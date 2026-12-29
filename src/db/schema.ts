@@ -174,6 +174,19 @@ export const courierPositions = pgTable("courier_positions", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Enlaces para recuperar la contraseña. `id` es el hash del código que va en el correo. */
+export const passwordResets = pgTable(
+  "password_resets",
+  {
+    id: text("id").primaryKey(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("password_resets_customer_idx").on(t.customerId)],
+);
+
 /**
  * Cuántas veces se ha intentado algo hace poco (ver `src/lib/rate-limit.ts`).
  * `key` es un hash: aquí no se guarda ni la IP ni el correo de nadie.

@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import AccountPanel from "@/components/account/AccountPanel";
 import ChatWidget from "@/components/ChatWidget";
 import { myAddresses, myOrders, myStamps } from "@/actions/account";
-import { getCustomer } from "@/lib/customer-session";
+import { mailEnabled } from "@/lib/mail";
+import { getCustomer, hasPassword } from "@/lib/customer-session";
 
 export const metadata: Metadata = {
   title: "Tu cuenta",
@@ -17,7 +18,12 @@ export default async function CuentaPage() {
   // Por /cuenta/caducada, que borra la cookie vieja si la hay.
   if (!customer) redirect("/cuenta/caducada");
 
-  const [orders, addresses, stamps] = await Promise.all([myOrders(), myAddresses(), myStamps()]);
+  const [orders, addresses, stamps, password] = await Promise.all([
+    myOrders(),
+    myAddresses(),
+    myStamps(),
+    hasPassword(customer.id),
+  ]);
 
   return (
     <>
@@ -31,6 +37,8 @@ export default async function CuentaPage() {
           notes: a.notes,
         }))}
         stamps={stamps}
+        hasPassword={password}
+        canRecover={mailEnabled()}
       />
       {/* La misma burbuja de la tienda: aquí ya tiene sesión. */}
       <ChatWidget signedIn />

@@ -3,7 +3,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, gt, isNotNull, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { customers, customerSessions } from "@/db/schema";
 
@@ -72,6 +72,16 @@ export async function getCustomer(): Promise<Customer | null> {
     // Si la base no responde, la tienda sigue funcionando sin cuenta.
     return null;
   }
+}
+
+/** ¿Tiene contraseña, o sólo entra con Google? */
+export async function hasPassword(customerId: string) {
+  const [row] = await db
+    .select({ has: isNotNull(customers.passwordHash) })
+    .from(customers)
+    .where(eq(customers.id, customerId))
+    .limit(1);
+  return Boolean(row?.has);
 }
 
 export async function destroyCustomerSession() {
