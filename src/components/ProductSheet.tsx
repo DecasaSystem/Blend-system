@@ -12,6 +12,7 @@ import {
   priceOf,
   productDiscount,
   salePrice,
+  sideLine,
   sizeNames,
   extraPrice,
   extrasFor,
@@ -32,7 +33,7 @@ import type { Topping } from "@/lib/site";
 export default function ProductSheet() {
   const { sheet, closeSheet, add, replaceLine, lineByKey } = useCart();
   const site = useSite();
-  const { toppings, builderBases } = site;
+  const { toppings, sides, builderBases } = site;
   const product = sheet?.product ?? null;
   const editing = sheet?.lineKey ? lineByKey(sheet.lineKey) : undefined;
 
@@ -54,6 +55,8 @@ export default function ProductSheet() {
 
   const [options, setOptions] = useState<LineOptions>(blank);
   const [qty, setQty] = useState(1);
+  // Los extras van aparte: cada uno entra al carrito como su propia línea.
+  const [picked, setPicked] = useState<string[]>([]);
 
   // Al abrir: opciones de la línea que se edita, o valores por defecto. Si la
   // línea traía un tamaño que esta bebida ya no vende, pasa al primero que sí.
@@ -64,6 +67,7 @@ export default function ProductSheet() {
       productSizes.some((s) => s.id === start.size) ? start : { ...start, size: firstSize },
     );
     setQty(editing?.qty ?? 1);
+    setPicked([]);
     // La identidad de la hoja es el producto y la línea, no el objeto `editing`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?.id, sheet?.lineKey]);
@@ -109,6 +113,8 @@ export default function ProductSheet() {
   // también con la hoja cerrada, o React se pierde al abrirla.
   const isExtra = useCallback((t: Topping) => options.extras.includes(t.name), [options.extras]);
   const toppingList = useCollapsed(toppings, isExtra, 6);
+  const isPicked = useCallback((t: Topping) => picked.includes(t.name), [picked]);
+  const sideList = useCollapsed(sides, isPicked, 6);
 
   if (!product) return null;
 
@@ -120,6 +126,13 @@ export default function ProductSheet() {
       ...o,
       extras: o.extras.includes(name) ? o.extras.filter((n) => n !== name) : [...o.extras, name],
     }));
+
+  const pickedSides = sides.filter((t) => picked.includes(t.name));
+  const sidesTotal = pickedSides.reduce((n, t) => n + t.price, 0);
+  const addOns = options.extras.reduce(
+    (n, e) => n + extraPrice(toppingPrice(e, toppings), discount),
+    0,
+  );
 
   // Del 86 % para el vaso más pequeño al 100 % para el más grande.
   const sizeAt = productSizes.findIndex((s) => s.id === options.size);
@@ -143,7 +156,10 @@ export default function ProductSheet() {
       options,
     };
     if (editing) replaceLine(editing.key, input);
-    else add(input);
+    else {
+      add(input);
+      for (const t of pickedSides) add({ ...sideLine(t), quiet: true });
+    }
     closeSheet();
   };
 
@@ -232,8 +248,8 @@ export default function ProductSheet() {
               {discount ? (
                 <p className="mt-1.5 text-[0.85rem] leading-snug text-matcha-deep">
                   {discount.withExtras
-                    ? "El descuento también rebaja los toppings."
-                    : "El descuento es sobre la bebida; los toppings van aparte."}
+                    ? "El descuento también rebaja los adicionales."
+                    : "El descuento es sobre la bebida; los adicionales van a su precio."}
                 </p>
               ) : null}
               {/* Por posición: hay bebidas con ingredientes repetidos. Las que no
@@ -312,33 +328,35 @@ export default function ProductSheet() {
               </div>
             </Field>
 
-            <Field label="Toppings">
-              <div className="flex flex-wrap gap-2">
-                {toppingList.visible.map((t) => (
-                  <Choice
-                    key={t.name}
-                    active={options.extras.includes(t.name)}
-                    onClick={() => toggleExtra(t.name)}
-                  >
-                    {t.name}{" "}
-                    <span className="opacity-60">+{money(extraPrice(t.price, discount))}</span>
-                    {discount?.withExtras ? (
-                      <s className="ml-1.5 opacity-60">{money(t.price)}</s>
-                    ) : null}
-                  </Choice>
-                ))}
-                {toppingList.collapsible ? (
-                  <button
-                    type="button"
-                    onClick={toppingList.toggle}
-                    aria-expanded={toppingList.expanded}
-                    className="u-mono min-h-11 rounded-full border-[1.5px] border-dashed border-ink/25 px-3.5 text-ink/50 transition-colors hover:border-ink hover:text-ink"
-                  >
-                    {toppingList.expanded ? "Ver menos" : `+${toppingList.hidden} más`}
-                  </button>
-                ) : null}
-              </div>
-            </Field>
+            {toppings.length > 0 ? (
+              <Field label="Adicionales" hint="Se le echan a tu bebida.">
+                <div className="flex flex-wrap gap-2">
+                  {toppingList.visible.map((t) => (
+                    <Choice
+                      key={t.name}
+                      active={options.extras.includes(t.name)}
+                      onClick={() => toggleExtra(t.name)}
+                    >
+                      {t.name}{" "}
+                      <span className="opacity-60">+{money(extraPrice(t.price, discount))}</span>
+                      {discount?.withExtras ? (
+                        <s className="ml-1.5 opacity-60">{money(t.price)}</s>
+                      ) : null}
+                    </Choice>
+                  ))}
+                  {toppingList.collapsible ? (
+                    <button
+                      type="button"
+                      onClick={toppingList.toggle}
+                      aria-expanded={toppingList.expanded}
+                      className="u-mono min-h-11 rounded-full border-[1.5px] border-dashed border-ink/25 px-3.5 text-ink/50 transition-colors hover:border-ink hover:text-ink"
+                    >
+                      {toppingList.expanded ? "Ver menos" : `+${toppingList.hidden} más`}
+                    </button>
+                  ) : null}
+                </div>
+              </Field>
+            ) : null}
 
             <Field label="Notas para la barra">
               <textarea
@@ -352,15 +370,49 @@ export default function ProductSheet() {
               />
             </Field>
 
-            {options.extras.length > 0 ? (
-              <p className="u-mono mt-3 text-ink/45">
-                {money(basePrice)} + toppings{" "}
-                {money(
-                  options.extras.reduce(
-                    (n, e) => n + extraPrice(toppingPrice(e, toppings), discount),
-                    0,
-                  ),
-                )}
+            {/* En su propia caja: que se vea que no es parte de la bebida. Al
+                editar una bebida no salen, ya son otra línea del carrito. */}
+            {!editing && sides.length > 0 ? (
+              <div className="mt-6 rounded-[22px] border-[1.5px] border-ink/15 bg-paper-2 p-4">
+                <Field label="Extras" hint="Van aparte, no dentro de la bebida.">
+                  <div className="flex flex-wrap gap-2">
+                    {sideList.visible.map((t) => (
+                      <Choice
+                        key={t.name}
+                        active={picked.includes(t.name)}
+                        onClick={() =>
+                          setPicked((p) =>
+                            p.includes(t.name) ? p.filter((n) => n !== t.name) : [...p, t.name],
+                          )
+                        }
+                      >
+                        {t.name} <span className="opacity-60">+{money(t.price)}</span>
+                      </Choice>
+                    ))}
+                    {sideList.collapsible ? (
+                      <button
+                        type="button"
+                        onClick={sideList.toggle}
+                        aria-expanded={sideList.expanded}
+                        className="u-mono min-h-11 rounded-full border-[1.5px] border-dashed border-ink/25 px-3.5 text-ink/50 transition-colors hover:border-ink hover:text-ink"
+                      >
+                        {sideList.expanded ? "Ver menos" : `+${sideList.hidden} más`}
+                      </button>
+                    ) : null}
+                  </div>
+                </Field>
+              </div>
+            ) : null}
+
+            {options.extras.length > 0 || sidesTotal > 0 ? (
+              <p className="mt-4 text-[0.9rem] text-ink/65">
+                {[
+                  `Bebida ${money(basePrice)}`,
+                  options.extras.length > 0 ? `adicionales ${money(addOns)}` : null,
+                  sidesTotal > 0 ? `extras ${money(sidesTotal)}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" + ")}
               </p>
             ) : null}
           </div>
@@ -386,7 +438,7 @@ export default function ProductSheet() {
               className="btn btn-mango min-w-0 flex-1 justify-between px-4 max-[359px]:px-3 max-[359px]:tracking-[0.04em] sm:px-6"
             >
               <span>{editing ? "Guardar" : "Agregar"}</span>
-              <span className="whitespace-nowrap">{money(unit * qty)}</span>
+              <span className="whitespace-nowrap">{money(unit * qty + sidesTotal)}</span>
             </button>
           </div>
         </div>
@@ -395,10 +447,21 @@ export default function ProductSheet() {
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="mt-6 first:mt-0">
-      <p className="u-mono mb-2.5 text-ink/45">{label}</p>
+      <p className="mb-2.5">
+        <span className="u-mono text-ink/45">{label}</span>
+        {hint ? <span className="ml-2 text-[0.85rem] text-ink/60">{hint}</span> : null}
+      </p>
       {children}
     </div>
   );

@@ -59,6 +59,8 @@ function construirCsv(stats: Stats) {
     [...stats.topProductos.map((d) => [d.nombre, String(d.valor), String(d.extra ?? 0)])],
     [[""], ["Adicionales más pedidos"], ["Adicional", "Veces"]],
     [...stats.topAdicionales.map((d) => [d.nombre, String(d.valor)])],
+    [[""], ["Extras más pedidos"], ["Extra", "Veces"]],
+    [...stats.topExtras.map((d) => [d.nombre, String(d.valor)])],
     [[""], ["Pedidos por hora"], ["Hora", "Pedidos"]],
     [...stats.porHora.map((h) => [String(h.hora), String(h.pedidos)])],
     [[""], ["Cómo lo reciben"], ["Modo", "Pedidos"]],
@@ -217,11 +219,19 @@ export default function StatsPanel() {
                   )}
                 </Card>
 
-                <Card title="Adicionales más pedidos" hint="Veces que se añadieron">
+                <Card title="Adicionales más pedidos" hint="Lo que se le echa a la bebida">
                   {stats.topAdicionales.length ? (
                     <Barras datos={stats.topAdicionales} formato={(n) => `${n}×`} />
                   ) : (
                     <Empty>Nadie ha añadido nada todavía.</Empty>
+                  )}
+                </Card>
+
+                <Card title="Extras más pedidos" hint="Lo que va aparte">
+                  {stats.topExtras.length ? (
+                    <Barras datos={stats.topExtras} formato={(n) => `${n}×`} />
+                  ) : (
+                    <Empty>Nadie ha pedido extras todavía.</Empty>
                   )}
                 </Card>
 
@@ -292,6 +302,11 @@ function Tablas({ stats }: { stats: Stats }) {
         title="Adicionales más pedidos"
         cols={["Adicional", "Veces"]}
         filas={stats.topAdicionales.map((d) => [d.nombre, String(d.valor)])}
+      />
+      <Tabla
+        title="Extras más pedidos"
+        cols={["Extra", "Veces"]}
+        filas={stats.topExtras.map((d) => [d.nombre, String(d.valor)])}
       />
       <Tabla
         title="A qué hora piden"

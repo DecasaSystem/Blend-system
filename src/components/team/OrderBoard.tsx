@@ -229,7 +229,7 @@ export default function OrderBoard({
         ) : null}
         {kept.includes("quiosco") ? (
           <div hidden={view !== "quiosco"}>
-            <KioskPanel user={user} onOpenContent={openPart} />
+            <KioskPanel user={user} active={view === "quiosco"} onOpenContent={openPart} />
           </div>
         ) : null}
       </main>

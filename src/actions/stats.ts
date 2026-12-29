@@ -3,6 +3,7 @@
 import { and, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
+import { SIDE } from "@/lib/cart";
 import { requireStaff } from "@/lib/session";
 import { loadSiteContent } from "./content";
 
@@ -41,6 +42,8 @@ export type Stats = {
   porDia: Punto[];
   topProductos: Fila[];
   topAdicionales: Fila[];
+  /** Lo que va aparte: botellas de agua y demás. */
+  topExtras: Fila[];
   porHora: { hora: number; pedidos: number }[];
   modo: Fila[];
   pago: Fila[];
@@ -151,6 +154,9 @@ export async function loadStats(dias: number): Promise<Stats> {
   const horas = Array.from({ length: 24 }, (_, hora) => ({ hora, pedidos: 0 }));
   const productos = new Map<string, { valor: number; extra: number }>();
   const adicionales = new Map<string, { valor: number; extra: number }>();
+  const aparte = new Map<string, { valor: number; extra: number }>();
+  // Antes una botella se guardaba como adicional: se cuenta por lo que es hoy.
+  const esExtra = (nombre: string) => site.sides.some((s) => s.name === nombre);
   const tamanos = new Map<string, { valor: number; extra: number }>();
   const bases = new Map<string, { valor: number; extra: number }>();
   const tiendas = new Map<string, { valor: number; extra: number }>();
@@ -179,6 +185,11 @@ export async function loadStats(dias: number): Promise<Stats> {
 
     for (const l of o.lines) {
       const q = l.qty ?? 1;
+      // Un extra no es una bebida: ni se cuenta como servida ni compite con ellas.
+      if (l.productId === SIDE) {
+        suma(aparte, l.name, q);
+        continue;
+      }
       unidades += q;
       // Un blend armado a mano no es un producto del catálogo: se agrupan todos
       // juntos, porque cada combinación es distinta y ninguna se repite.
@@ -186,7 +197,7 @@ export async function loadStats(dias: number): Promise<Stats> {
 
       const opciones = l.options;
       if (!opciones) continue;
-      for (const extra of opciones.extras) suma(adicionales, extra, q);
+      for (const extra of opciones.extras) suma(esExtra(extra) ? aparte : adicionales, extra, q);
 
       // El tamaño se guarda por id; el nombre puede haber cambiado desde
       // entonces, y si el equipo lo borró se muestra el id tal cual. Un blend
@@ -222,6 +233,7 @@ export async function loadStats(dias: number): Promise<Stats> {
       extra: f.extra,
     })),
     topAdicionales: top(adicionales, 8),
+    topExtras: top(aparte, 8),
     porHora: horas,
     modo: [
       { nombre: "A domicilio", valor: modo.envio },

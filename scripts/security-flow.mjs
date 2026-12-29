@@ -420,8 +420,12 @@ try {
     const off = await rowOf(await call("orders.placeOrder", [order({ lines: [line({ qty: 2 })] })]));
     check("un descuento de verdad se cobra bien", off?.lines[0].unitPrice > 0 && off.lines[0].unitPrice * 2 === off.total && off.lines[0].unitPrice < off.lines[0].listPrice, JSON.stringify(off?.lines));
     await sql`delete from discounts`;
-    const loose = await rowOf(await call("orders.placeOrder", [order({ lines: [line(), line({ productId: "topping", keySuffix: "Chía", name: { a: 1 }, unitPrice: -9000 })] })]));
-    check("un adicional suelto se cobra al precio publicado", loose?.lines[1]?.unitPrice === 3000 && loose.lines[1].name === "Chía", JSON.stringify(loose?.lines?.[1]));
+    const loose = await rowOf(await call("orders.placeOrder", [order({ lines: [line(), line({ productId: "extra", keySuffix: "Botella de agua", name: { a: 1 }, unitPrice: -9000 })] })]));
+    check("un extra se cobra al precio publicado", loose?.lines[1]?.unitPrice === 3000 && loose.lines[1].name === "Botella de agua" && !loose.lines[1].options, JSON.stringify(loose?.lines?.[1]));
+    const inside = await rowOf(await call("orders.placeOrder", [order({ lines: [line({ options: { ...line().options, extras: ["Chía", "Botella de agua"] } })] })]));
+    check("un extra no se cuela dentro de la bebida", JSON.stringify(inside?.lines[0].options.extras) === '["Chía"]', JSON.stringify(inside?.lines?.[0]));
+    const fake = await call("orders.placeOrder", [order({ lines: [line({ productId: "extra", keySuffix: "Chía" })] })]);
+    check("un adicional no se vende suelto como extra", Boolean(fake.value?.error), fake.text);
 
     // Precios negativos o rotos, mandados sin pasar por el editor.
     const site = (await call("content.loadSiteContent", [], { cookie: barra.cookie })).value;
@@ -429,6 +433,10 @@ try {
       const bad = structuredClone(site);
       bad.pricing.delivery.fee = -5000;
       bad.toppings[0].price = -20000;
+      const badSide = structuredClone(site);
+      badSide.sides[0].price = -20000;
+      const side = await call("content.saveSiteContent", [badSide], { cookie: barra.cookie });
+      check("ni un extra con precio negativo", Boolean(side.value?.error), side.text);
       bad.products[0].prices = { chico: -1, grande: "gratis" };
       await call("content.saveSiteContent", [bad], { cookie: barra.cookie });
       const [saved] = await sql`select data from site_content`;

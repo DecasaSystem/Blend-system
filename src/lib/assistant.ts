@@ -91,7 +91,7 @@ export function buildInstructions(site: SiteContent, ctx: AssistantContext): str
       if (off) {
         bits.push(
           `CON DESCUENTO: ${off.percent} % (${off.name})${promo.partial ? ` SÓLO en ${sizeNames(promo.sizes)}` : ""}, ya incluido en el precio; ${
-            off.withExtras ? "también rebaja los toppings" : "los toppings van a precio normal"
+            off.withExtras ? "también rebaja los adicionales" : "los adicionales van a precio normal"
           }`,
         );
       }
@@ -117,6 +117,7 @@ export function buildInstructions(site: SiteContent, ctx: AssistantContext): str
     .join("\n");
 
   const extras = toppings.map((t) => `${t.name} (+${money(t.price)})`).join(", ");
+  const aparte = site.sides.map((t) => `${t.name} (${money(t.price)})`).join(", ");
   const bases = site.builderBases.map((b) => b.name).join(", ");
   const ingredientes = site.builderIngredients.map((i) => i.name).join(", ");
   const faqs = site.faqs.map((f) => `- ${f.q} → ${f.a}`).join("\n");
@@ -173,7 +174,9 @@ ${sedes}
 - Se pide en línea desde el menú: se agrega al carrito, y en «Pagar» se elige recoger en una sede o domicilio.
 - Domicilio en ${brand.city}: cuesta ${money(pricing.delivery.fee)} y es gratis desde ${money(pricing.delivery.freeFrom)} de pedido. Los domicilios se pagan en línea.
 - Pago en línea por Bold: tarjeta de crédito o débito, PSE, Nequi o Botón Bancolombia. Para recoger también se puede pagar en la sede.
-- Tamaños de vaso: ${sizeLabels}. El precio de cada tamaño depende de la bebida (va en el menú de arriba); no todas se venden en todos los tamaños. Adicionales: ${extras || "ninguno"}.
+- Tamaños de vaso: ${sizeLabels}. El precio de cada tamaño depende de la bebida (va en el menú de arriba); no todas se venden en todos los tamaños. 
+- Adicionales (se le echan a la bebida y se eligen en su ficha): ${extras || "ninguno"}.
+- Extras (van aparte, no dentro de la bebida; se suman en la ficha o en el carrito): ${aparte || "ninguno"}.
 - Cuando el pedido va en camino, el cliente con cuenta ve al repartidor moverse en el mapa desde /cuenta y puede escribirle desde este chat.
 - Sellos: ${site.rewards.body} Cada ${site.rewards.stamps} pedidos entregados, uno va por la casa.
 

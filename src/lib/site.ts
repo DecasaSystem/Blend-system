@@ -20,6 +20,7 @@ import {
   sizes,
   slides,
   stores,
+  sides,
   toppings,
   type BuilderConfig,
   type BuilderItem,
@@ -63,7 +64,10 @@ export type SiteContent = {
   products: Product[];
   dailyIds: string[];
   dailyOffer: Record<string, DailyOffer>;
+  /** Adicionales: van dentro de la bebida y viven en sus opciones. */
   toppings: Topping[];
+  /** Extras: van aparte (una botella de agua) y son su propia línea del pedido. */
+  sides: Topping[];
   sizes: Size[];
   pricing: Pricing;
   builder: BuilderConfig;
@@ -98,6 +102,7 @@ export function defaultSite(): SiteContent {
     dailyIds,
     dailyOffer,
     toppings,
+    sides,
     sizes,
     pricing,
     builder,
@@ -110,6 +115,24 @@ export function defaultSite(): SiteContent {
     faqs,
     kiosk,
   });
+}
+
+/** El contenido guardado, ya completo y listo para usar. */
+export function siteFrom(data: Partial<SiteContent>): SiteContent {
+  const base = defaultSite();
+  return normalizeSite({ ...base, ...data, ...splitSides(data, base) });
+}
+
+/**
+ * Antes los extras iban en la misma lista que los adicionales. El contenido
+ * guardado así no trae `sides`: lo embotellado se pasa allá, que es lo único
+ * que con seguridad no se le echa a un batido. Al publicar queda guardado.
+ */
+function splitSides(data: Partial<SiteContent>, base: SiteContent) {
+  const toppings = data.toppings ?? base.toppings;
+  if (data.sides || !data.toppings) return { toppings, sides: data.sides ?? base.sides };
+  const apart = (t: Topping) => /botell/i.test(t.name);
+  return { toppings: toppings.filter((t) => !apart(t)), sides: toppings.filter(apart) };
 }
 
 /**

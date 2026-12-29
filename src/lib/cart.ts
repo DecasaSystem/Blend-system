@@ -65,8 +65,17 @@ export const MAX_QTY = 20;
 /** Líneas distintas en un pedido. Nadie pide más; sin tope se podía mandar un pedido infinito. */
 export const MAX_LINES = 40;
 
-/** `productId` de un adicional que se pide suelto; cuál es va en `keySuffix`. */
-export const LOOSE_TOPPING = "topping";
+/** `productId` de un extra (la botella de agua): va aparte, y cuál es va en `keySuffix`. */
+export const SIDE = "extra";
+
+/** Un extra, listo para el carrito. No es una opción de la bebida: es su propia línea. */
+export const sideLine = (t: Topping) => ({
+  productId: SIDE,
+  keySuffix: t.name,
+  name: t.name,
+  basePrice: t.price,
+  color: "#8FD14F",
+});
 
 export const defaultOptions = (base: string, size: string): LineOptions => ({
   size,
@@ -422,6 +431,7 @@ export function lineKey(productId: string, options?: LineOptions, suffix = "") {
  * perder el dato.
  */
 export function describe(line: CartLine, sizes: Size[] = []): string {
+  if (line.productId === SIDE) return "Extra, va aparte";
   const o = line.options;
   // Blend armado: el vaso primero, la receta junta y los adicionales después.
   if (line.custom) {
@@ -545,21 +555,12 @@ export function repriceLines(
       continue;
     }
 
-    // Un adicional suelto, de «¿Le sumamos algo?» en el carrito: no es un
-    // producto del menú, y buscarlo ahí dejaba sin poder pagar a quien lo sumó.
-    if (line.productId === LOOSE_TOPPING) {
-      const topping = site.toppings.find((t) => t.name === line.keySuffix);
-      if (!topping) return { error: `«${plainText(line.name, 60)}» ya no está disponible.` };
-      out.push({
-        key,
-        productId: LOOSE_TOPPING,
-        name: topping.name,
-        color: hexColor(line.color) ?? "#8FD14F",
-        keySuffix,
-        basePrice: topping.price,
-        unitPrice: topping.price,
-        qty: Math.min(qty, MAX_QTY),
-      });
+    // Un extra no es un producto del menú: se cobra al precio de su lista.
+    // «topping» es como se guardaba antes, en carritos que siguen abiertos.
+    if (line.productId === SIDE || (line.productId as string) === "topping") {
+      const side = site.sides.find((t) => t.name === line.keySuffix);
+      if (!side) return { error: `«${plainText(line.name, 60)}» ya no está disponible.` };
+      out.push({ key, ...sideLine(side), unitPrice: side.price, qty: Math.min(qty, MAX_QTY) });
       continue;
     }
 

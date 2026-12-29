@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { siteContent, SITE_ROW_ID } from "@/db/schema";
 import { readDiscounts } from "@/lib/discounts-db";
-import { defaultSite, normalizeSite, SITE_TAG, type SiteContent } from "@/lib/site";
+import { defaultSite, normalizeSite, siteFrom, SITE_TAG, type SiteContent } from "@/lib/site";
 import { withNewCategories } from "@/lib/kiosk-menu";
 import type { KioskConfig } from "@/lib/content";
 import { requireStaff } from "@/lib/session";
@@ -55,7 +55,7 @@ async function loadContent(): Promise<SiteContent> {
     // Mezcla superficial + normalización: si el código añade una sección o un
     // campo nuevo (como `productIds`), aparece aunque el equipo tenga contenido
     // guardado de antes.
-    return row ? normalizeSite({ ...base, ...row.data }) : base;
+    return row ? siteFrom(row.data) : base;
   } catch (e) {
     // Si la base no responde, la tienda sigue en pie con los valores de
     // fábrica. El error queda en los Function Logs de Vercel para diagnosticar;
@@ -77,10 +77,12 @@ export async function saveSiteContent(
   // las categorías que se acaben de crear aquí.
   const base = defaultSite();
   const row = await tryLoadRow();
-  const before = row ? normalizeSite({ ...base, ...row.data }) : base;
+  const before = row ? siteFrom(row.data) : base;
   const data: SiteContent = {
     ...content,
     discounts: [],
+    // Un editor abierto desde antes de que existieran no los manda: no se borran.
+    sides: content.sides ?? before.sides,
     kiosk: withNewCategories(before.kiosk, before.categories, content.categories),
   };
 

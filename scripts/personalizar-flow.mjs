@@ -134,8 +134,8 @@ try {
   );
   await tienda.evaluate(() => localStorage.removeItem("blend.cart.v2"));
 
-  // ── Adicionales y domicilio ────────────────────────────────────────────────
-  await admin.getByRole("button", { name: "Adicionales y domicilio" }).click();
+  // ── Adicionales, extras y domicilio ────────────────────────────────────────────────
+  await admin.getByRole("button", { name: "Adicionales, extras y domicilio" }).click();
   await admin.waitForTimeout(300);
 
   // Cada bloque tiene sus propios "Nombre" y "Precio": hay que acotar.

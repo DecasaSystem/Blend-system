@@ -60,6 +60,9 @@ export function siteProblem(data: unknown): string | null {
   for (const t of site.toppings ?? []) {
     if (!isMoney(t.price)) return `Revisa el precio del adicional «${t.name}»: no puede ser negativo.`;
   }
+  for (const t of site.sides ?? []) {
+    if (!isMoney(t.price)) return `Revisa el precio del extra «${t.name}»: no puede ser negativo.`;
+  }
   for (const [id, o] of Object.entries(site.dailyOffer ?? {})) {
     const name = site.products?.find((p) => p.id === id)?.name ?? id;
     if (!isMoney(o?.price)) return `Revisa el precio del día de «${name}»: no puede ser negativo.`;

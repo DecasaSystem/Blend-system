@@ -6,7 +6,7 @@ import { loadSiteContent } from "@/actions/content";
 import { db } from "@/db";
 import { siteContent, SITE_ROW_ID } from "@/db/schema";
 import { readDiscounts } from "./discounts-db";
-import { defaultSite, normalizeSite, SITE_TAG, type SiteContent } from "./site";
+import { defaultSite, siteFrom, SITE_TAG, type SiteContent } from "./site";
 
 /**
  * El contenido publicado, para pintar páginas.
@@ -38,7 +38,7 @@ const readRow = unstable_cache(
 export const publishedSite = cache(async (): Promise<SiteContent> => {
   try {
     const { data, discounts } = await readRow();
-    const site = data ? normalizeSite({ ...defaultSite(), ...data }) : defaultSite();
+    const site = data ? siteFrom(data) : defaultSite();
     return { ...site, discounts };
   } catch {
     // Un fallo no se guarda. La lectura directa ya sabe caer a los valores de fábrica.

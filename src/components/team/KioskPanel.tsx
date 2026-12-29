@@ -39,8 +39,11 @@ const when = (ms: number) =>
 
 export default function KioskPanel({
   user,
+  active,
   onOpenContent,
 }: {
+  /** Si «Quiosco» es lo que se está viendo. */
+  active: boolean;
   user: SessionUser;
   /** Abre una parte de «Contenido». */
   onOpenContent: (part: string) => void;
@@ -73,9 +76,16 @@ export default function KioskPanel({
       if (!reloadIfStale(e)) setError("No se pudo consultar el quiosco. Revisa la conexión.");
     }
   }, []);
+  // El apartado sigue montado aunque se mire otro: se consulta al volver, y cada
+  // tanto mientras está a la vista, que es cuando alguien conecta una tablet.
   useEffect(() => {
+    if (!active) return;
     reload();
-  }, [reload]);
+    const every = setInterval(() => {
+      if (document.visibilityState === "visible") kioskStatus().then(setStatus, () => {});
+    }, 10_000);
+    return () => clearInterval(every);
+  }, [active, reload]);
 
   const say = (text: string) => {
     setFlash(text);

@@ -135,7 +135,7 @@ try {
     `${o2?.subtotal} = ${cut(b.was, 15)} + ${cut(b.extra, 15)}`,
   );
 
-  // --- Un adicional suelto del carrito también se puede pagar ---
+  // --- Un extra del carrito también se puede pagar ---
   const c = await buy({ topping: null });
   await shop.getByRole("button", { name: /Abrir carrito/ }).click();
   const loose = shop.getByRole("dialog", { name: "Tu pedido" }).getByRole("button", { name: /^\+ / }).first();
@@ -144,7 +144,7 @@ try {
   await shop.waitForTimeout(400);
   const o3 = await pay();
   check(
-    "el adicional suelto se cobra, completo",
+    "el extra se cobra, completo",
     o3?.subtotal === cut(c.was, 15) + loosePrice,
     `${o3?.subtotal} = ${cut(c.was, 15)} + ${loosePrice}`,
   );

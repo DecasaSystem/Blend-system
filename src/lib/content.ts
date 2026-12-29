@@ -495,6 +495,7 @@ export const builder: BuilderConfig = {
   toppings: true,
 };
 
+/** Adicionales: lo que se le echa a la bebida. */
 export const toppings = [
   { name: "Granola de la casa", price: 4500 },
   { name: "Mantequilla de maní", price: 5500 },
@@ -503,6 +504,9 @@ export const toppings = [
   { name: "Coco tostado", price: 3500 },
   { name: "Proteína de guisante", price: 7500 },
 ];
+
+/** Extras: lo que se entrega aparte, sin tocar la bebida. */
+export const sides = [{ name: "Botella de agua", price: 3000 }];
 
 /**
  * Un tamaño (un vaso): nombre y volumen, compartido por todo el menú. No

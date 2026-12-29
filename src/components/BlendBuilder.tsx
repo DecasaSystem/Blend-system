@@ -13,6 +13,7 @@ import {
   builderSizePrice,
   builderSizes,
   money,
+  sideLine,
   unitPrice,
 } from "@/lib/cart";
 import type { BuilderItem } from "@/lib/content";
@@ -79,7 +80,7 @@ function MoreChip({
 
 export default function BlendBuilder() {
   const { add } = useCart();
-  const { sections, builder, builderBases, builderIngredients, pricing, toppings, sizes } =
+  const { sections, builder, builderBases, builderIngredients, pricing, toppings, sides, sizes } =
     useSite();
   const MAX = builder.max;
 
@@ -94,6 +95,8 @@ export default function BlendBuilder() {
   // ingredientes que existen y sin pasar del máximo (ver `builderRules`).
   const [picked, setPicked] = useState<string[]>(builder.preset);
   const [extras, setExtras] = useState<string[]>([]);
+  // Van aparte del blend: cada uno entra al carrito como su propia línea.
+  const [apart, setApart] = useState<string[]>([]);
 
   // Se guarda el nombre, no el objeto: el equipo puede editar las bases.
   // El último respaldo cubre el caso de que las borre todas.
@@ -120,6 +123,10 @@ export default function BlendBuilder() {
   const isExtra = useCallback((t: Topping) => extras.includes(t.name), [extras]);
   const ingredientList = useCollapsed(builderIngredients, isPicked, 8);
   const toppingList = useCollapsed(toppings, isExtra, 6);
+  const isApart = useCallback((t: Topping) => apart.includes(t.name), [apart]);
+  const sideList = useCollapsed(sides, isApart, 6);
+  const pickedSides = sides.filter(isApart);
+  const sidesTotal = pickedSides.reduce((n, t) => n + t.price, 0);
   const options = builderOptions(base.name, offerToppings ? extras : [], "", size?.id ?? "");
   // Se cotiza lo que existe, igual que hará el servidor al cobrar.
   const start = (size && builderSizePrice(size.id, pricing, sizes)) ?? pricing.builder.base;
@@ -139,9 +146,13 @@ export default function BlendBuilder() {
   const toggleExtra = (n: string) =>
     setExtras((prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]));
 
+  const toggleApart = (n: string) =>
+    setApart((prev) => (prev.includes(n) ? prev.filter((x) => x !== n) : [...prev, n]));
+
   const reset = () => {
     setPicked([]);
     setExtras([]);
+    setApart([]);
   };
 
   // Lo que se lleva, en una línea, justo encima del botón: tamaño, base y receta.
@@ -350,48 +361,31 @@ export default function BlendBuilder() {
                 {builder.included > 0
                   ? `Hasta ${builder.included} van en el precio · `
                   : ""}
-                +{money(pricing.builder.perExtra)} por cada ingrediente extra
+                +{money(pricing.builder.perExtra)} por cada ingrediente de más
               </p>
             ) : null}
 
             {offerToppings ? (
               <>
                 <div className="mt-8 flex items-baseline justify-between">
-                  <StepTitle n={4} label="Adicionales · opcional" className="mb-0" />
+                  <StepTitle n={4} label="Adicionales, dentro del blend" className="mb-0" />
                   {extras.length > 0 ? (
                     <p className="u-mono text-paper/50">+{money(extrasTotal)}</p>
                   ) : null}
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {toppingList.visible.map((t) => {
-                    const on = extras.includes(t.name);
-                    return (
-                      <button
-                        key={t.name}
-                        type="button"
-                        onClick={() => toggleExtra(t.name)}
-                        aria-pressed={on}
-                        className={`rounded-full border-[1.5px] px-3.5 py-2.5 text-[0.85rem] transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
-                          on
-                            ? "border-paper bg-paper text-ink"
-                            : "border-paper/25 text-paper/80 hover:border-paper"
-                        }`}
-                      >
-                        {t.name}{" "}
-                        <span className={on ? "text-ink/45" : "text-paper/40"}>
-                          +{money(t.price)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {toppingList.collapsible ? (
-                    <MoreChip
-                      expanded={toppingList.expanded}
-                      hidden={toppingList.hidden}
-                      onClick={toppingList.toggle}
-                    />
+                <Chips list={toppingList} chosen={extras} onToggle={toggleExtra} />
+              </>
+            ) : null}
+
+            {sides.length > 0 ? (
+              <>
+                <div className="mt-8 flex items-baseline justify-between">
+                  <StepTitle n={offerToppings ? 5 : 4} label="Extras, van aparte" className="mb-0" />
+                  {sidesTotal > 0 ? (
+                    <p className="u-mono text-paper/50">+{money(sidesTotal)}</p>
                   ) : null}
                 </div>
+                <Chips list={sideList} chosen={apart} onToggle={toggleApart} />
               </>
             ) : null}
 
@@ -415,6 +409,7 @@ export default function BlendBuilder() {
                     options,
                     custom: [base.name, ...picked],
                   });
+                  for (const t of pickedSides) add({ ...sideLine(t), quiet: true });
                 }}
                 className="btn btn-mango btn-lg flex-1 whitespace-nowrap sm:flex-none disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -423,7 +418,7 @@ export default function BlendBuilder() {
                   style={{ background: color }}
                   aria-hidden="true"
                 />
-                Agregar · {money(price)}
+                Agregar · {money(price + sidesTotal)}
               </button>
               <button
                 type="button"
@@ -437,6 +432,42 @@ export default function BlendBuilder() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Adicionales o extras: chips que se prenden y se apagan, con su precio. */
+function Chips({
+  list,
+  chosen,
+  onToggle,
+}: {
+  list: ReturnType<typeof useCollapsed<Topping>>;
+  chosen: string[];
+  onToggle: (name: string) => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {list.visible.map((t) => {
+        const on = chosen.includes(t.name);
+        return (
+          <button
+            key={t.name}
+            type="button"
+            onClick={() => onToggle(t.name)}
+            aria-pressed={on}
+            className={`rounded-full border-[1.5px] px-3.5 py-2.5 text-[0.85rem] transition-[color,background-color,border-color,transform] duration-150 active:scale-95 ${
+              on ? "border-paper bg-paper text-ink" : "border-paper/25 text-paper/80 hover:border-paper"
+            }`}
+          >
+            {t.name}{" "}
+            <span className={on ? "text-ink/45" : "text-paper/40"}>+{money(t.price)}</span>
+          </button>
+        );
+      })}
+      {list.collapsible ? (
+        <MoreChip expanded={list.expanded} hidden={list.hidden} onClick={list.toggle} />
+      ) : null}
+    </div>
   );
 }
 

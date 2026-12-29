@@ -780,8 +780,8 @@ export default function ContentEditor({
                 onChange={(v) => setRules({ toppings: v })}
                 hint={
                   draft.toppings.length > 0
-                    ? `Los ${draft.toppings.length} de «Adicionales y domicilio», con su precio`
-                    : "No hay adicionales creados en «Adicionales y domicilio»"
+                    ? `Los ${draft.toppings.length} de «Adicionales, extras y domicilio», con su precio`
+                    : "No hay adicionales creados en «Adicionales, extras y domicilio»"
                 }
               />
 
@@ -870,7 +870,7 @@ export default function ContentEditor({
               ) : null}
               <Row>
                 <Money
-                  label="Recargo por cada ingrediente extra"
+                  label="Recargo por cada ingrediente de más"
                   value={draft.pricing.builder.perExtra}
                   onChange={(v) =>
                     set("pricing", {
@@ -887,7 +887,7 @@ export default function ContentEditor({
                       builderPrice(rules.max, draft.pricing, rules, 0),
                     )} al precio del vaso.`
                   : ""}{" "}
-                Los adicionales van aparte, cada uno con su precio. Se cobra desde el servidor con
+                Los adicionales se suman, cada uno con su precio. Se cobra desde el servidor con
                 estos mismos números.
               </p>
             </Panel>
@@ -939,60 +939,59 @@ export default function ContentEditor({
 
             <Panel
               title="Adicionales"
-              meta={`${draft.toppings.length} · se suman al precio de la bebida`}
+              meta={`${draft.toppings.length} · se le echan a la bebida`}
               defaultOpen
             >
-              {draft.toppings.map((t, i) => (
-                <div key={i} className="flex items-end gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Text
-                      label="Nombre"
-                      value={t.name}
-                      onChange={(v) =>
-                        set(
-                          "toppings",
-                          draft.toppings.map((x, j) => (j === i ? { ...x, name: v } : x)),
-                        )
-                      }
-                    />
-                  </div>
-                  <div className="w-32 shrink-0">
-                    <Money
-                      label="Precio"
-                      value={t.price}
-                      onChange={(v) =>
-                        set(
-                          "toppings",
-                          draft.toppings.map((x, j) => (j === i ? { ...x, price: v } : x)),
-                        )
-                      }
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      set(
-                        "toppings",
-                        draft.toppings.filter((_, j) => j !== i),
-                      )
-                    }
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep"
-                    aria-label={`Quitar ${t.name}`}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+              <PriceList
+                items={draft.toppings}
+                onChange={(v) => set("toppings", v)}
+                moveTo="extras"
+                onMove={(i) =>
+                  setDraft((d) => ({
+                    ...d,
+                    toppings: d.toppings.filter((_, j) => j !== i),
+                    sides: [...d.sides, d.toppings[i]],
+                  }))
+                }
+              />
               <AddButton
                 label="Añadir adicional"
                 onClick={() =>
                   set("toppings", [...draft.toppings, { name: "Adicional", price: 3000 }])
                 }
               />
-              <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
-                Se ofrecen en la ficha de cada bebida y, si lo activas en «Arma tu blend», también
-                al armar un blend. Si le cambias el nombre a uno, los carritos que ya lo tenían dejan
-                de cobrarlo. Es a propósito: nunca se cobra algo que ya no existe.
+              <p className="max-w-prose text-[0.92rem] leading-relaxed text-ink/70">
+                Lo que va <b>dentro</b> del vaso: proteína, chía, yogurt. Se eligen en la ficha de
+                cada bebida y, si lo activas en «Arma tu blend», también al armar un blend. Si le
+                cambias el nombre a uno, los carritos que ya lo tenían dejan de cobrarlo.
+              </p>
+            </Panel>
+
+            <Panel
+              title="Extras"
+              meta={`${draft.sides.length} · van aparte de la bebida`}
+              defaultOpen
+            >
+              <PriceList
+                items={draft.sides}
+                onChange={(v) => set("sides", v)}
+                moveTo="adicionales"
+                onMove={(i) =>
+                  setDraft((d) => ({
+                    ...d,
+                    sides: d.sides.filter((_, j) => j !== i),
+                    toppings: [...d.toppings, d.sides[i]],
+                  }))
+                }
+              />
+              <AddButton
+                label="Añadir extra"
+                onClick={() => set("sides", [...draft.sides, { name: "Extra", price: 3000 }])}
+              />
+              <p className="max-w-prose text-[0.92rem] leading-relaxed text-ink/70">
+                Lo que se entrega <b>aparte</b>, como una botella de agua. Salen en su propia caja en
+                la ficha y también en el carrito, y en el pedido van en su propia línea. Los
+                descuentos no los rebajan.
               </p>
             </Panel>
 
@@ -1566,6 +1565,50 @@ function More({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+/** Una lista de cosas con nombre y precio: los adicionales o los extras. */
+function PriceList({
+  items,
+  onChange,
+  moveTo,
+  onMove,
+}: {
+  items: { name: string; price: number }[];
+  onChange: (items: { name: string; price: number }[]) => void;
+  /** Cómo se llama la otra lista, para pasar allá lo que quedó mal puesto. */
+  moveTo: string;
+  onMove: (index: number) => void;
+}) {
+  const edit = (i: number, patch: Partial<{ name: string; price: number }>) =>
+    onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  if (items.length === 0) return <p className="text-ink/60">Todavía no hay ninguno.</p>;
+  return items.map((t, i) => (
+    <div key={i} className="flex flex-wrap items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <Text label="Nombre" value={t.name} onChange={(v) => edit(i, { name: v })} />
+      </div>
+      <div className="w-32 shrink-0">
+        <Money label="Precio" value={t.price} onChange={(v) => edit(i, { price: v })} />
+      </div>
+      <button
+        type="button"
+        onClick={() => onChange(items.filter((_, j) => j !== i))}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/20 text-ink/60 transition-colors hover:border-mango-deep hover:text-mango-deep sm:order-last"
+        aria-label={`Quitar ${t.name}`}
+      >
+        ×
+      </button>
+      <button
+        type="button"
+        onClick={() => onMove(i)}
+        aria-label={`Pasar ${t.name} a ${moveTo}`}
+        className="min-h-11 rounded-full px-3 text-[0.88rem] text-ink/65 underline underline-offset-4 transition-colors hover:text-ink max-sm:-mt-1 max-sm:w-full max-sm:text-left"
+      >
+        Pasar a {moveTo}
+      </button>
+    </div>
+  ));
+}
+
 function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
@@ -1843,7 +1886,7 @@ function ProductPrices({
   if (sizes.length === 0) {
     return (
       <p className="u-mono normal-case tracking-[0.01em] text-ink/60">
-        No hay tamaños. Créalos en «Adicionales y domicilio».
+        No hay tamaños. Créalos en «Adicionales, extras y domicilio».
       </p>
     );
   }

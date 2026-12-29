@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCart } from "./CartProvider";
 import { useSite } from "./SiteProvider";
 import { useCollapsed } from "./useCollapsed";
-import { describe, fullPrice, LOOSE_TOPPING, money, MAX_QTY } from "@/lib/cart";
+import { describe, fullPrice, money, MAX_QTY, sideLine } from "@/lib/cart";
 
 export default function CartDrawer() {
   const {
@@ -29,9 +29,9 @@ export default function CartDrawer() {
     add,
     openSheet,
   } = useCart();
-  const { stores, toppings, products, sizes, pricing } = useSite();
+  const { stores, toppings, sides, products, sizes, pricing } = useSite();
   // En el carrito nada está «elegido»: se recortan los primeros seis.
-  const upsell = useCollapsed(toppings, () => false, 6);
+  const upsell = useCollapsed(sides, () => false, 6);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -274,7 +274,12 @@ export default function CartDrawer() {
                 })}
               </ul>
 
-              <p className="u-mono mt-6 text-ink/45">¿Le sumamos algo?</p>
+              {sides.length > 0 ? (
+                <p className="mt-6 text-[0.95rem]">
+                  <span className="font-medium">¿Le sumamos un extra?</span>{" "}
+                  <span className="text-ink/60">Va aparte de tu bebida.</span>
+                </p>
+              ) : null}
               {/* Envueltos, no en riel: en computador un riel horizontal sin
                   barra no se puede desplazar con el ratón, y recortado a
                   cuatro escondía el resto. Los primeros a la vista, y un chip
@@ -286,13 +291,7 @@ export default function CartDrawer() {
                     type="button"
                     tabIndex={open ? 0 : -1}
                     onClick={() =>
-                      add({
-                        productId: LOOSE_TOPPING,
-                        keySuffix: t.name,
-                        name: t.name,
-                        basePrice: t.price,
-                        color: "#FFD166",
-                      })
+                      add(sideLine(t))
                     }
                     className="min-h-12 rounded-2xl border-[1.5px] border-ink/20 bg-white px-3.5 py-2 text-left transition-colors hover:border-ink"
                   >

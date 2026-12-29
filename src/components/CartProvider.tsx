@@ -38,6 +38,8 @@ export type AddInput = {
   offerLabel?: string;
   /** Diferencia líneas que comparten producto y opciones (p. ej. la del día). */
   keySuffix?: string;
+  /** Sin aviso: lo que acompaña a otra cosa que ya lo muestra. */
+  quiet?: boolean;
 };
 
 /**
@@ -195,7 +197,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         );
       });
       // Sin abrir el carrito: cortaría el flujo de quien pide varias cosas.
-      flash(input.name, input.color);
+      if (!input.quiet) flash(input.name, input.color);
     },
     [buildLine, flash],
   );

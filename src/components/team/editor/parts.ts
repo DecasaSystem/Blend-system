@@ -30,8 +30,8 @@ export const PARTS = [
   },
   {
     id: "precios",
-    label: "Adicionales y domicilio",
-    what: "Los adicionales, los tamaños de vaso y cuánto vale el envío.",
+    label: "Adicionales, extras y domicilio",
+    what: "Lo que se le echa a la bebida, lo que va aparte, los tamaños de vaso y el envío.",
     where: "Ficha de cada bebida y pago",
     href: "/menu",
   },

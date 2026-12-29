@@ -189,7 +189,8 @@ export default function ContentHome({
               </Band>
               <Band {...part("precios")} className="bg-paper-2">
                 <p className="leading-snug text-ink/80">
-                  {draft.toppings.length === 1 ? "1 adicional" : `${draft.toppings.length} adicionales`}.
+                  {draft.toppings.length === 1 ? "1 adicional" : `${draft.toppings.length} adicionales`} y{" "}
+                  {draft.sides.length === 1 ? "1 extra" : `${draft.sides.length} extras`}.
                   Domicilio a {money(draft.pricing.delivery.fee)}, gratis desde{" "}
                   {money(draft.pricing.delivery.freeFrom)}.
                 </p>

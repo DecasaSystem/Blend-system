@@ -568,13 +568,14 @@ export default function HelpPanel({ user }: { user: SessionUser }) {
                 <P small>
                   Las bases (leche de avena, agua de coco…), los ingredientes con su color y
                   calorías, cuántos puede elegir el cliente, cuántos entran en el precio base y
-                  cuáles salen marcados al abrir. El precio se define en «Adicionales y domicilio».
+                  cuáles salen marcados al abrir. El precio se define en «Adicionales, extras y domicilio».
                 </P>
               </Card>
-              <Card title="Adicionales y domicilio">
+              <Card title="Adicionales, extras y domicilio">
                 <P small>
-                  Los precios que no son de una bebida concreta: los <b>adicionales</b> (granola,
-                  mantequilla de maní…), los <b>tamaños</b> que existen (nombre y volumen; el
+                  Los precios que no son de una bebida concreta: los <b>adicionales</b>, que se le
+                  echan a la bebida (proteína, chía…); los <b>extras</b>, que van aparte (una botella de
+                  agua); los <b>tamaños</b> que existen (nombre y volumen; el
                   precio de cada uno se pone en «Menú»), el <b>domicilio</b> y
                   desde cuánto va gratis, y el precio base del blend armado. Lo que pongas aquí es
                   exactamente lo que se cobra.

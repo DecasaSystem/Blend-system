@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { siteContent, SITE_ROW_ID } from "@/db/schema";
 import { readDiscounts } from "@/lib/discounts-db";
-import { defaultSite, normalizeSite, type SiteContent } from "@/lib/site";
+import { defaultSite, siteFrom, type SiteContent } from "@/lib/site";
 
 /**
  * El contenido publicado, para cobrar.
@@ -34,5 +34,5 @@ export async function loadSiteForCheckout(): Promise<SiteContent> {
   }
   const [[row], discounts] = found;
   const base = defaultSite();
-  return { ...(row ? normalizeSite({ ...base, ...row.data }) : base), discounts };
+  return { ...(row ? siteFrom(row.data) : base), discounts };
 }
