@@ -428,7 +428,7 @@ export default function ProductSheet() {
         </div>
 
         {/* Acción siempre visible: en móvil el pulgar no debe buscarla */}
-        <div className="shrink-0 border-t-[1.5px] border-ink/12 bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-4 bajita:py-2">
+        <div className="shrink-0 border-t-[1.5px] border-ink/12 bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-4 bajita:pt-2 bajita:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {/* `flex-wrap`: con la letra grande el precio se salía del botón; si no
               caben lado a lado, el botón baja a su propia línea. */}
           <div className="flex flex-wrap items-center gap-3">
