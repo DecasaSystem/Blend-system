@@ -30,9 +30,20 @@
   --ease-pop: cubic-bezier(0.25, 1.45, 0.45, 1);
 }
 
-/* Pantalla bajita: un teléfono acostado, o una tablet pequeña con las barras del
-   navegador. Ahí lo que sobra es ancho y lo que falta es alto. */
-@custom-variant bajita (@media (max-height: 540px));
+/* Caben dos columnas: desde tablet, y también un teléfono acostado o un plegable
+   cerrado y acostado (el iPhone Duo mide 594×368 así), que son bajitos y anchos. */
+@custom-variant ancha {
+  @media (min-width: 40rem), ((min-width: 34rem) and (max-height: 600px)) {
+    @slot;
+  }
+}
+
+/* Pantalla bajita: un teléfono acostado, un plegable (abierto y acostado, el
+   iPhone Duo mide 951×585) o una tablet pequeña con las barras del navegador. */
+@custom-variant bajita (@media (max-height: 600px));
+
+/* Plegable a medio doblar, como un libro: el pliegue parte la pantalla en dos. */
+@custom-variant libro (@media (horizontal-viewport-segments: 2));
 
 @layer base {
   html {
@@ -497,9 +508,12 @@
   }
 }
 
+/* De dónde sale va en variables, no en otra animación: si cambiara el nombre,
+   la hoja volvería a entrar cada vez que se abre o se cierra un plegable. */
 @keyframes blend-sheet {
   from {
-    transform: translate3d(0, 100%, 0);
+    opacity: var(--sheet-fade, 1);
+    transform: var(--sheet-from, translate3d(0, 100%, 0));
   }
 }
 
@@ -619,7 +633,8 @@
 
   @media (min-width: 640px) {
     .sheet-in {
-      animation-name: blend-pop;
+      --sheet-fade: 0;
+      --sheet-from: scale(0.94) translate3d(0, 10px, 0);
       animation-duration: 0.18s;
     }
   }

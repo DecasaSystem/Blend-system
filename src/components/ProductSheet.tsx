@@ -172,13 +172,13 @@ export default function ProductSheet() {
         aria-label="Cerrar"
       />
 
-      <div className="sheet-in absolute inset-x-0 bottom-0 flex max-h-[92svh] flex-col overflow-hidden rounded-t-[32px] border-t-[1.5px] border-ink bg-paper sm:inset-0 sm:inset-x-4 sm:m-auto sm:h-fit sm:max-h-[92svh] sm:max-w-3xl sm:rounded-[32px] sm:border-[1.5px] sm:shadow-[8px_10px_0_0_var(--color-ink)] lg:max-w-4xl bajita:max-h-[100svh] sm:bajita:rounded-[20px]">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[1.5px] border-ink/10 px-5 py-2 sm:py-3 bajita:py-1">
+      <div className="sheet-in absolute inset-x-0 bottom-0 flex max-h-[92svh] flex-col overflow-hidden rounded-t-[32px] border-t-[1.5px] border-ink bg-paper ancha:inset-0 ancha:inset-x-4 ancha:m-auto ancha:h-fit ancha:max-h-[92svh] ancha:max-w-3xl ancha:rounded-[32px] ancha:border-[1.5px] ancha:shadow-[8px_10px_0_0_var(--color-ink)] ancha:lg:max-w-4xl bajita:max-h-[100svh] ancha:bajita:max-w-[min(48rem,100%-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right)))] ancha:bajita:rounded-[20px]">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b-[1.5px] border-ink/10 px-5 py-2 ancha:py-3 bajita:py-1">
           {/* El nombre va aquí también: en el teléfono la bebida se desliza con las
               opciones y esto es lo que dice qué se está armando. */}
           <p className="flex min-w-0 items-baseline gap-2.5">
             <span className="u-mono shrink-0 text-ink/45">{editing ? "Editar" : "Personalizar"}</span>
-            <span className="truncate text-[0.9rem] font-medium sm:hidden">{product.name}</span>
+            <span className="truncate text-[0.9rem] font-medium ancha:hidden">{product.name}</span>
           </p>
           <button
             type="button"
@@ -201,18 +201,18 @@ export default function ProductSheet() {
             lo que se elige. En el teléfono se desliza todo junto: con la bebida
             fija arriba, un descuento o la letra grande la hacían tan alta que a
             las opciones les quedaba una franja. */}
-        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain sm:grid sm:grid-cols-[0.85fr_1.15fr] sm:grid-rows-[minmax(0,1fr)] sm:overflow-hidden">
-          <div className="flex items-center gap-4 border-b-[1.5px] border-ink/10 px-5 py-4 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-5 sm:[justify-content:safe_center] sm:overflow-y-auto sm:border-b-0 sm:border-r-[1.5px] sm:p-7 bajita:gap-3 bajita:p-4">
+        <div className="min-h-0 flex-auto overflow-y-auto overscroll-contain ancha:grid ancha:grid-cols-[0.85fr_1.15fr] ancha:grid-rows-[minmax(0,1fr)] ancha:overflow-hidden ancha:libro:grid-cols-2">
+          <div className="flex items-center gap-4 border-b-[1.5px] border-ink/10 px-5 py-4 ancha:min-h-0 ancha:flex-col ancha:items-stretch ancha:gap-5 ancha:[justify-content:safe_center] ancha:overflow-y-auto ancha:border-b-0 ancha:border-r-[1.5px] ancha:p-7 bajita:gap-3 bajita:p-4">
             {/* En PC la foto se queda con el alto que deje el texto, hasta 26rem: si
                 midiera siempre lo mismo, en una pantalla bajita no cabrían los dos
                 y el vaso salía cortado por arriba. */}
             <div
-              className="stand w-[7.5rem] shrink-0 max-[359px]:w-[6rem] sm:min-h-[9rem] sm:w-full sm:shrink sm:basis-[26rem] sm:bajita:min-h-[7rem]"
+              className="stand w-[7.5rem] shrink-0 max-[359px]:w-[6rem] ancha:min-h-[9rem] ancha:w-full ancha:shrink ancha:basis-[26rem] ancha:bajita:min-h-[7rem]"
               style={{ filter: "drop-shadow(4px 6px 0 rgba(27,11,46,0.10))" }}
             >
               {/* El vaso crece con el tamaño que se elige. */}
               <div
-                className="origin-bottom transition-transform sm:flex sm:h-full sm:justify-center duration-200 ease-[var(--ease-pop)]"
+                className="origin-bottom transition-transform ancha:flex ancha:h-full ancha:justify-center duration-200 ease-[var(--ease-pop)]"
                 style={{ transform: `scale(${vesselScale})` }}
               >
                 <VesselArt
@@ -225,13 +225,13 @@ export default function ProductSheet() {
                   sizes="(max-width: 639px) 120px, 310px"
                   eager
                   preview
-                  className="h-auto w-full sm:h-full sm:w-auto"
+                  className="h-auto w-full ancha:h-full ancha:w-auto"
                   alt={product.name}
                 />
               </div>
             </div>
 
-            <div className="min-w-0 flex-1 sm:flex-none">
+            <div className="min-w-0 flex-1 ancha:flex-none">
               {offerLabel ? (
                 <span className="sticker mb-2" style={{ background: "#8FD14F" }}>
                   {offerLabel}
@@ -241,8 +241,8 @@ export default function ProductSheet() {
                   <DiscountTag discount={discount} named />
                 </span>
               ) : null}
-              <h3 className="u-display text-[1.6rem] sm:text-4xl">{product.name}</h3>
-              <p className="mt-1.5 line-clamp-2 text-[0.88rem] leading-snug text-ink/65 sm:mt-2 sm:line-clamp-none sm:text-base sm:leading-relaxed">
+              <h3 className="u-display text-[1.6rem] ancha:text-4xl ancha:bajita:text-[1.6rem]">{product.name}</h3>
+              <p className="mt-1.5 line-clamp-2 text-[0.88rem] leading-snug text-ink/65 ancha:mt-2 ancha:line-clamp-none ancha:text-base ancha:leading-relaxed">
                 {product.tagline}
               </p>
               {listPrice && listPrice > basePrice ? (
@@ -263,7 +263,7 @@ export default function ProductSheet() {
               ) : null}
               {/* Por posición: hay bebidas con ingredientes repetidos. Las que no
                   tienen nombre no dicen nada aquí. */}
-              <div className="mt-4 hidden flex-wrap gap-1.5 sm:flex">
+              <div className="mt-4 hidden flex-wrap gap-1.5 ancha:flex">
                 {product.ingredients.map((ing, i) =>
                   ing.name.trim() ? (
                     <span
@@ -279,7 +279,7 @@ export default function ProductSheet() {
             </div>
           </div>
 
-          <div className="p-5 sm:min-h-0 sm:overflow-y-auto sm:overscroll-contain sm:p-7 bajita:p-4">
+          <div className="p-5 ancha:min-h-0 ancha:overflow-y-auto ancha:overscroll-contain ancha:p-7 bajita:p-4">
             {/* Con un solo tamaño no hay nada que elegir (crispetas, combos…). */}
             {productSizes.length > 1 ? (
               <Field label="Tamaño">
@@ -428,7 +428,7 @@ export default function ProductSheet() {
         </div>
 
         {/* Acción siempre visible: en móvil el pulgar no debe buscarla */}
-        <div className="shrink-0 border-t-[1.5px] border-ink/12 bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-4 bajita:pt-2 bajita:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+        <div className="shrink-0 border-t-[1.5px] border-ink/12 bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ancha:px-7 ancha:py-4 bajita:pt-2 bajita:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           {/* `flex-wrap`: con la letra grande el precio se salía del botón; si no
               caben lado a lado, el botón baja a su propia línea. */}
           <div className="flex flex-wrap items-center gap-3">
@@ -446,7 +446,7 @@ export default function ProductSheet() {
             <button
               type="button"
               onClick={save}
-              className="btn btn-mango min-w-max flex-1 justify-between px-4 max-[359px]:px-3 max-[359px]:text-[0.85rem] sm:px-6"
+              className="btn btn-mango min-w-max flex-1 justify-between px-4 max-[359px]:px-3 max-[359px]:text-[0.85rem] ancha:px-6"
             >
               <span>{editing ? "Guardar" : "Agregar"}</span>
               <span className="whitespace-nowrap">{money(unit * qty + sidesTotal)}</span>
