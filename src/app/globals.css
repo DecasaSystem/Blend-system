@@ -30,6 +30,10 @@
   --ease-pop: cubic-bezier(0.25, 1.45, 0.45, 1);
 }
 
+/* Pantalla bajita: un teléfono acostado, o una tablet pequeña con las barras del
+   navegador. Ahí lo que sobra es ancho y lo que falta es alto. */
+@custom-variant bajita (@media (max-height: 540px));
+
 @layer base {
   html {
     scroll-behavior: smooth;
